@@ -1,5 +1,7 @@
 # Aftermove data handling
 
+This privacy policy applies to Aftermove 1.1.0.
+
 Aftermove has one purpose, reviewing finished chess games. A content script checks supported Chess.com game pages for post-game controls and adds a button. It does not collect credentials, access the clipboard automatically, inspect the position or move list, or send analytics. Analysis runs only in a separate extension tab.
 
 When you click Aftermove Review, the script passes the game ID and any available player and month hints from the game page to the review tab in a local URL fragment. The tab clears the fragment when the review opens. The game ID can be saved with its local history entry. The theme preference is stored separately.
@@ -17,3 +19,9 @@ Clicking Aftermove Review for an uncached game, retrying a lookup, or selecting 
 ## Chrome access
 
 The archive host permission covers api.chess.com. The content script runs only on top-level www.chess.com game, daily game, game analysis and online play routes listed in the manifest. Chrome may describe this as permission to read and change data on www.chess.com. The script observes local page changes so the launcher can appear after a game ends, without network polling. The launcher uses Chrome’s tab API to open its own page. WebAssembly is enabled for the bundled Stockfish worker. The extension downloads no executable code.
+
+## Data use and contact
+
+Aftermove uses game information solely to provide the requested post-game review. Aftermove's handling of user data complies with the Chrome Web Store User Data Policy, including the Limited Use requirements. Aftermove does not sell user data or use it for advertising or creditworthiness decisions.
+
+Privacy questions and requests can be submitted through the [Aftermove GitHub repository](https://github.com/thelokidev/aftermove/issues). Avoid including private game comments or other personal information in public issues.

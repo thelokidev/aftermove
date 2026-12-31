@@ -33,6 +33,8 @@ for (const [file, name] of Object.entries(files)) await copyFile('node_modules/'
 let credits =
   'Aftermove 1.1.0 — GPL-3.0-or-later\nIndependent software. Not affiliated with or endorsed by Chess.com.\n\n'
 credits +=
+  'Aftermove application source and build instructions: https://github.com/thelokidev/aftermove/tree/v1.1.0\n\n'
+credits +=
   'Stockfish 19 Lite single-threaded from stockfish.js 19.0.2, GPLv3.\nEngine sources and build instructions: https://github.com/nmrugg/stockfish.js/tree/v19.0.2\n'
 credits += (await readFile('dist/pieces.svg', 'utf8')).split('<!--')[1].split('-->')[0]
 for (const name of [
