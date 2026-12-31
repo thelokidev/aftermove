@@ -1,0 +1,39 @@
+{
+  "name": "aftermove",
+  "version": "1.1.0",
+  "description": "Independent review of completed chess games",
+  "scripts": {
+    "test": "node --test tests/*.test.mjs",
+    "build": "node scripts/build.mjs",
+    "check": "tsc --noEmit",
+    "e2e": "node tests/browser.mjs && node tests/site.mjs",
+    "release": "npm run check && npm test && npm run build && npm run e2e"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "dependencies": {
+    "@fontsource-variable/inter": "6.0.2",
+    "chess.js": "1.4.0",
+    "cm-chessboard": "8.15.8",
+    "lucide-react": "1.98.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "stockfish": "19.0.2"
+  },
+  "devDependencies": {
+    "@types/chrome": "0.3.10",
+    "@types/node": "26.6.12",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "axe-core": "4.14.1",
+    "esbuild": "0.28.2",
+    "fflate": "0.8.4",
+    "playwright": "1.65.2",
+    "prettier": "3.10.3",
+    "sharp": "0.35.6",
+    "typescript": "7.1.2"
+  },
+  "private": true
+}

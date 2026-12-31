@@ -1,0 +1,19 @@
+# Aftermove data handling
+
+Aftermove has one purpose, reviewing finished chess games. A content script checks supported Chess.com game pages for post-game controls and adds a button. It does not collect credentials, access the clipboard automatically, inspect the position or move list, or send analytics. Analysis runs only in a separate extension tab.
+
+When you click Aftermove Review, the script passes the game ID and any available player and month hints from the game page to the review tab in a local URL fragment. The tab clears the fragment when the review opens. The game ID can be saved with its local history entry. The theme preference is stored separately.
+
+## Local review
+
+PGN imports are processed locally. Game text may include usernames, dates, ratings, links, comments and clock times. The latest 12 imported PGNs, cursor positions, orientation, engine depth and scores are kept in this browser profile’s extension local storage. The extension does not sync these records. Anyone with access to that browser profile may be able to see them. The engine uses locally packaged files.
+
+Use History to remove a game or clear all saved games. The built-in example contains fictional data. Downloaded PGNs are separate files that you control. They may include identifying headers. Review them before sharing.
+
+## Optional public lookup
+
+Clicking Aftermove Review for an uncached game, retrying a lookup, or selecting Find games sends an HTTPS GET request for a player name and month to api.chess.com. The request includes normal network details such as IP address. The extension omits credentials and referrer. The browser may cache the response. Only selected games enter review history. The service is operated by Chess.com and subject to its own policies.
+
+## Chrome access
+
+The archive host permission covers api.chess.com. The content script runs only on top-level www.chess.com game, daily game, game analysis and online play routes listed in the manifest. Chrome may describe this as permission to read and change data on www.chess.com. The script observes local page changes so the launcher can appear after a game ends, without network polling. The launcher uses Chrome’s tab API to open its own page. WebAssembly is enabled for the bundled Stockfish worker. The extension downloads no executable code.
