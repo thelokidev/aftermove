@@ -80,6 +80,7 @@ export class Overlay {
     this.makeDraggable(bar);
     document.documentElement.append(this.host);
     setInterval(() => {
+      if (document.hidden || !this.wanted) return;
       this.arrange();
       this.draw();
     }, 100);
@@ -223,7 +224,11 @@ export class Overlay {
 }
 
 /** White's share as a column beside the board, with the evaluation at the end of the side that is ahead. */
+const gauges = new WeakMap<HTMLElement, string>();
 export function drawGauge(el: HTMLElement, g: Gauge, flipped: boolean, label = true): void {
+  const key = JSON.stringify([g, flipped, label]);
+  if (gauges.get(el) === key) return;
+  gauges.set(el, key);
   el.className = `gauge${flipped ? ' flipped' : ''}`;
   if (!el.firstElementChild) el.append(document.createElement('i'), document.createElement('span'));
   const [fill, text] = el.children as unknown as [HTMLElement, HTMLElement];

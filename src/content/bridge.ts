@@ -91,20 +91,35 @@ function jumpTo(ply: number): void {
   }
 }
 
-let had = false;
-setInterval(() => {
+// Read back navigation immediately. Polling still detects site-driven moves and role changes.
+let previous = 'null';
+function syncBoard(): void {
   if (document.hidden) return;
   const snapshot = readChessCom();
-  if (snapshot || had) post({ aftermove: 'snapshot', snapshot });
-  had = !!snapshot;
-}, 200);
+  const key = JSON.stringify(snapshot);
+  if (key === previous) return;
+  previous = key;
+  post({ aftermove: 'snapshot', snapshot });
+}
+setInterval(syncBoard, 200);
+document.addEventListener('visibilitychange', syncBoard);
+window.addEventListener('pageshow', () => { previous = ''; syncBoard(); });
+window.addEventListener('keydown', (e) => {
+  if (e.key.startsWith('Arrow')) requestAnimationFrame(syncBoard);
+});
+
 setInterval(() => post({ aftermove: 'user', user: chessComUser() }), 2000);
 post({ aftermove: 'user', user: chessComUser() });
 window.addEventListener('message', (e) => {
   if (e.source !== window) return;
-  if (e.data?.aftermove === 'jump') jumpTo(Number(e.data.ply));
+  if (e.data?.aftermove === 'ready') { previous = ''; syncBoard(); }
+  if (e.data?.aftermove === 'jump') {
+    jumpTo(Number(e.data.ply));
+    syncBoard();
+  }
   if (e.data?.aftermove === 'step') {
     const g = chessComBoard()?.game;
     attempt(() => (e.data.by > 0 ? g.moveForward() : g.moveBackward()));
+    syncBoard();
   }
 });

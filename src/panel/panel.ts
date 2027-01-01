@@ -1,3 +1,5 @@
+import type { ReportJob } from '../engine/report';
+import type { PositionEval } from '../core/types';
 import {
   annotatedPgn, buildReport, formatEval, lineWin, QUALITY, reviewMove, toSan, type MoveReview, type Quality, type Report, type ReviewCache, type Theme as ErrorTheme,
 } from '../core/analysis';
@@ -40,7 +42,69 @@ let cursor: Cursor = { ply: 0, side: null };
 let loose: string | null = null;
 let sides = new Sidelines(() => line);
 let savedVersion = 0;
+let grader: Worker | undefined;
+let grading = false;
+let fallback = false;
+let lastGame: GameLine | undefined;
+let lastTiming = '';
 let reviews: ReviewCache = new Map();
+const sent = new Map<string, PositionEval>();
+let reportDirty = true;
+
+function stopGrading(): void {
+  grader?.terminate();
+  grader = undefined;
+  grading = false;
+  sent.clear();
+  lastGame = undefined;
+  reportDirty = true;
+}
+
+// Keep one grading job in flight. Merge later results into the next request.
+function updateReport(s: GameState): void {
+  const timing = JSON.stringify([s.clocks, s.timeControl]);
+  if (lastGame !== line || lastTiming !== timing || !report) {
+    stopGrading();
+    lastGame = line;
+    lastTiming = timing;
+    reviews.clear();
+    report = buildReport(line, () => undefined);
+  }
+  if (!reportDirty || grading || document.hidden) return;
+  reportDirty = false;
+  if (!grader && !fallback) {
+    try {
+      const worker = grader = new Worker(chrome.runtime.getURL('report.js'));
+      worker.onmessage = ({ data }: MessageEvent<Report>) => {
+        if (worker !== grader) return;
+        grading = false;
+        report = data;
+        schedule();
+      };
+      worker.onerror = () => {
+        if (worker !== grader) return;
+        stopGrading();
+        fallback = true;
+        schedule();
+      };
+    } catch { fallback = true; }
+  }
+  if (!grader) {
+    report = buildReport(line, analyzer.evalOf, s.clocks, s.timeControl, reviews);
+    return;
+  }
+  const job: ReportJob = { updates: [] };
+  if (!sent.size) job.init = { line, clocks: s.clocks, timeControl: s.timeControl };
+  for (const fen of line.fens) {
+    const ev = analyzer.evalOf(fen);
+    if (!ev || ev === sent.get(fen)) continue;
+    sent.set(fen, ev);
+    job.updates.push([fen, ev]);
+  }
+  if (!job.updates.length) return;
+  grading = true;
+  grader.postMessage(job);
+}
 let flip = false;
 let theme: Theme | null = null;
 
@@ -57,7 +121,7 @@ const transport = () => {
   });
 };
 const workers = () => ENGINES[settings.engine].workers(navigator.hardwareConcurrency || 2);
-const analyzer = new Analyzer({ depth: DEPTHS.standard, workers: workers(), makeTransport: transport, onChange: () => schedule() });
+const analyzer = new Analyzer({ depth: DEPTHS.standard, workers: workers(), makeTransport: transport, onChange: () => { reportDirty = true; scheduleAnalysis(); } });
 
 const board = new Board($('board'), (uci) => explore(cursor, [uci]));
 
@@ -78,7 +142,7 @@ function refresh(): void {
 function apply(reset = false): void {
   verdict = judge(state, active, page?.role);
   if (engineAllowed(verdict) && state) {
-    if (reset || state.sans.length !== line.plies.length || state.sans.at(-1) !== line.plies.at(-1)?.san) {
+    if (reset || state.sans.length !== line.plies.length || state.sans.some((san, i) => san !== line.plies[i].san)) {
       try {
         line = buildLine(state.sans, state.initialFen);
         if (reset) newGame();
@@ -95,9 +159,10 @@ function apply(reset = false): void {
     place(state);
     analyzer.setGate(true);
     analyzer.setGame(line.fens, { reset, newestFirst: verdict.mode === 'live' });
-    analyzer.focus(shownFen());
+    analyzer.focus(shownFen(), loose ? undefined : cursor.side?.before);
     void keepLines();
   } else {
+    stopGrading();
     analyzer.setGate(false);
     if (reset) analyzer.setGame([], { reset: true, newestFirst: false });
   }
@@ -175,13 +240,21 @@ function explore(from: Cursor, ucis: string[], showFirst = false): void {
 }
 
 let queued = false;
+let pendingAnalysis: ReturnType<typeof setTimeout> | undefined;
+function scheduleAnalysis(): void {
+  if (queued || pendingAnalysis !== undefined) return;
+  pendingAnalysis = setTimeout(schedule, 80);
+}
+
 function schedule(): void {
+  clearTimeout(pendingAnalysis);
+  pendingAnalysis = undefined;
   if (queued) return;
   queued = true;
-  setTimeout(() => {
+  requestAnimationFrame(() => {
     queued = false;
     render();
-  }, 80);
+  });
 }
 
 function render(): void {
@@ -204,7 +277,7 @@ function render(): void {
     renderStage(START_FEN, undefined, [], null);
     return;
   }
-  report = buildReport(line, analyzer.evalOf, state.clocks, state.timeControl, reviews);
+  updateReport(state);
   renderPlayers();
   renderLoader();
   renderTabs();
@@ -219,10 +292,10 @@ function render(): void {
 /** How far the analysis has got, in words and as a bar. */
 function renderLoader(): void {
   const p = analyzer.progress;
-  const done = p.part >= 1;
+  const done = p.part >= 1 && !report!.moves.includes(null);
   const live = verdict.mode === 'live';
   const percent = done ? 100 : Math.min(99, Math.floor(p.part * 100));
-  fill($('loader'), [p, live, settings.engine, settings.strength, engineError], () => {
+  fill($('loader'), [p, live, done, settings.engine, settings.strength, engineError], () => {
     if (engineError) return [h('p', { class: 'error' }, `The engine stopped: ${engineError}`)];
     const engine = ENGINES[settings.engine].name;
     if (done) return [h('div', { class: 'loaded' }, h('b', {}, '✓'), h('span', {}, live ? 'Up to date with the game' : 'Whole game analysed'), h('span', { class: 'muted' }, `${engine}, depth ${DEPTHS[settings.strength]}`))];
@@ -308,8 +381,10 @@ function renderPosition(): void {
     ];
   });
 
-  drawGraph();
-  renderMoves();
+  if (view === 'position') {
+    drawGraph();
+    renderMoves();
+  }
 
   const arrows: Arrow[] = [];
   const arrowOf = (uci: string, kind: Arrow['kind']) => arrows.push({ from: uci.slice(0, 2), to: uci.slice(2, 4), kind });
@@ -323,18 +398,19 @@ function renderPosition(): void {
 }
 
 /** The game as a score sheet, with the user's lines set in under the moves they branch from. */
+let cells: HTMLElement[] = [];
+let selectedMove: HTMLElement | undefined;
 function renderMoves(): void {
-  const r = report!, clocks = state!.clocks;
-  const evs = line.plies.map((p) => formatEval(analyzer.evalOf(p.after)?.lines[0]));
-  const rebuilt = fill($('moves'), [line.plies.map((p) => p.san), r.moves.map((x) => x?.quality), evs, cursor.ply, cursor.side?.id, sides.version, loose, clocks?.length], () => {
+  const r = report!, box = $('moves');
+  const rebuilt = fill(box, [state!.gameId, line.initialFen, line.plies.map((p) => p.san), sides.version,
+    cursor.side?.id], () => {
     const out: Node[] = [];
+    cells = [];
     const firstBlack = line.plies[0]?.color === 'b';
     const cell = (i: number) => {
-      const p = line.plies[i], m = r.moves[i];
-      return h('button', { class: `mv${m ? ` q-${m.quality}` : ''}${m && /brilliant|great|inaccuracy|mistake|blunder/.test(m.quality) ? ' loud' : ''}`, title: m ? QUALITY[m.quality].label : undefined,
-        'aria-current': !loose && !cursor.side && cursor.ply === i + 1 ? 'true' : undefined, click: () => jump(i + 1) },
-        m ? badge(m.quality) : h('span', { class: 'q wait' }), h('b', {}, p.san),
-        h('span', { class: 'meta' }, h('span', { class: 'ev' }, m ? evs[i] : ''), m?.seconds !== undefined ? h('time', {}, `${m.seconds < 10 ? m.seconds.toFixed(1) : Math.round(m.seconds)}s`) : null));
+      const el = h('button', { class: 'mv', click: () => jump(i + 1) });
+      cells.push(el);
+      return el;
     };
     for (let i = firstBlack ? -1 : 0; i < line.plies.length; i += 2) {
       out.push(h('div', { class: 'row' }, h('span', { class: 'n' }, parseInt(moveNo({ ply: Math.max(i, 0) + 1, color: 'w' }), 10)),
@@ -344,8 +420,24 @@ function renderMoves(): void {
     for (const m of sides.roots.get(line.plies.length) ?? []) out.push(sideRow(m));
     return out;
   });
-  if (!rebuilt) return;
-  const box = $('moves'), cur = box.querySelector<HTMLElement>('[aria-current]');
+  // Keep buttons and focus intact as the engine grades individual positions.
+  for (let i = 0; i < cells.length; i++) {
+    const el = cells[i], m = r.moves[i], p = line.plies[i];
+    const score = m ? formatEval(analyzer.evalOf(p.after)?.lines[0]) : '';
+    fill(el, [m?.quality, score, m?.seconds], () => {
+      el.className = 'mv' + (m ? ' q-' + m.quality : '') +
+        (m && /brilliant|great|inaccuracy|mistake|blunder/.test(m.quality) ? ' loud' : '');
+      el.title = m ? QUALITY[m.quality].label : '';
+      return [m ? badge(m.quality) : h('span', { class: 'q wait' }), h('b', {}, p.san),
+        h('span', { class: 'meta' }, h('span', { class: 'ev' }, score),
+          m?.seconds !== undefined ? h('time', {}, (m.seconds < 10 ? m.seconds.toFixed(1) : Math.round(m.seconds)) + 's') : null)];
+    });
+  }
+  const cur = loose ? undefined : cursor.side ? box.querySelector<HTMLElement>('.side [aria-current]') ?? undefined : cells[cursor.ply - 1];
+  if (!rebuilt && cur === selectedMove) return;
+  selectedMove?.removeAttribute('aria-current');
+  selectedMove = cur;
+  cur?.setAttribute('aria-current', 'true');
   if (cur) {
     const b = box.getBoundingClientRect(), c = cur.getBoundingClientRect();
     if (c.top < b.top + 36 || c.bottom > b.bottom - 36) box.scrollTop += c.top - b.top - b.height / 2 + c.height / 2;
@@ -571,7 +663,7 @@ function drawGraph(): void {
   const evs = line.fens.map((f) => analyzer.evalOf(f));
   const wins = evs.map((e) => (e ? lineWin(e.lines[0]) : null));
   const at = loose ? null : cursor.ply - (cursor.side ? sides.path(cursor.side).length : 0);
-  fill($('graph'), [wins, r.moves.map((m) => m?.quality), at], () => {
+  fill($('graph'), [state!.gameId, full, wins, r.moves.map((m) => m?.quality)], () => {
     const n = Math.max(1, wins.length - 1);
     const x = (i: number) => (i / n) * 100;
     const y = (w: number) => 100 - Math.max(3, Math.min(97, w));
@@ -587,11 +679,11 @@ function drawGraph(): void {
     plot.append(svg('svg', { viewBox: '0 0 100 100', preserveAspectRatio: 'none', role: 'img', 'aria-label': "White's winning chances through the game" },
       svg('path', { d: `M0,100${d}L100,100Z`, fill: '#fff' }), ...gaps,
       svg('line', { x1: 0, x2: 100, y1: 50, y2: 50, stroke: '#808080', 'stroke-width': 1, 'stroke-dasharray': '4 4', 'vector-effect': 'non-scaling-stroke' })));
-    if (at !== null) plot.append(h('i', { class: 'now', style: `left:${x(at)}%` }));
+    plot.append(h('i', { class: 'now' }));
     for (const m of r.moves) {
       if (!m) continue;
       const loud = /brilliant|great|inaccuracy|mistake|blunder/.test(m.quality);
-      plot.append(h('i', { class: `dot q-${m.quality}${loud ? ' loud' : ''}${m.ply === at ? ' here' : ''}`, style: `left:${x(m.ply)}%;top:${y(wins[m.ply] ?? 50)}%` }));
+      plot.append(h('i', { 'data-ply': m.ply, class: `dot q-${m.quality}${loud ? ' loud' : ''}${m.ply === at ? ' here' : ''}`, style: `left:${x(m.ply)}%;top:${y(wins[m.ply] ?? 50)}%` }));
     }
     const tip = h('div', { class: 'tip', hidden: true });
     const near = (e: Event) => {
@@ -608,6 +700,12 @@ function drawGraph(): void {
     plot.addEventListener('click', (e) => jump(near(e)));
     return [plot, tip];
   });
+  const graph = $('graph');
+  const now = graph.querySelector<HTMLElement>('.now')!;
+  now.hidden = at === null;
+  if (at !== null) now.style.left = (100 * at / Math.max(1, wins.length - 1)) + '%';
+  graph.querySelector('.here')?.classList.remove('here');
+  if (at !== null) graph.querySelector('[data-ply="' + at + '"]')?.classList.add('here');
 }
 
 const pctText = (v: number | null | undefined) => (v === null || v === undefined ? '–' : v.toFixed(1));
@@ -616,7 +714,7 @@ const PIECES = { p: 'Pawns', n: 'Knights', b: 'Bishops', r: 'Rooks', q: 'Queen',
 function renderReport(): void {
   const s = state!, r = report!;
   const p = analyzer.progress;
-  const waiting = p.quick < p.total;
+  const waiting = p.quick < p.total || r.moves.includes(null);
   fill($('view-report'), [r.moves, waiting, verdict.mode, cursor.side ? -1 : cursor.ply, user], () => {
     const table = (rows: [Node | string, string | number, string | number][]) =>
       h('table', {}, h('tr', {}, h('th', {}), h('th', {}, 'White'), h('th', {}, 'Black')), ...rows.map((c) => h('tr', {}, ...c.map((x) => h('td', {}, x)))));
@@ -682,6 +780,7 @@ async function save(change: Partial<typeof settings>): Promise<void> {
   settings = { ...settings, ...change };
   if (engine) {
     engineError = '';
+    stopGrading();
     analyzer.setEngine(transport, workers());
   }
   analyzer.setDepth(DEPTHS[settings.strength]);
@@ -744,6 +843,7 @@ async function start(): Promise<void> {
   const visible = () => {
     analyzer.setPaused(document.hidden);
     if (document.hidden) pause();
+    else schedule();
   };
   document.addEventListener('visibilitychange', visible);
   visible();
@@ -776,6 +876,7 @@ async function start(): Promise<void> {
   });
   port.onDisconnect.addListener(() => {
     port = null;
+    stopGrading();
     analyzer.setGate(false);
   });
 }

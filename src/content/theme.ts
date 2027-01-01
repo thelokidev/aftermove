@@ -72,7 +72,18 @@ function resolveColors(): Record<string, string> {
 }
 
 /** The look right now, without images. Cheap enough to compare every second. */
-export const readTheme = (): Theme => ({ colors: resolveColors(), pieces: {} });
+const variables = [...new Set(Object.values(COLORS).flatMap(([expr]) =>
+  [...expr.matchAll(/var\((--[\w-]+)/g)].map((m) => m[1])))];
+let lastColors: Theme | undefined, colorKey = '';
+export function readTheme(): Theme {
+  const style = getComputedStyle(document.body);
+  const key = JSON.stringify(variables.map((v) => style.getPropertyValue(v)));
+  if (!lastColors || key !== colorKey) {
+    lastColors = { colors: resolveColors(), pieces: {} };
+    colorKey = key;
+  }
+  return lastColors;
+}
 
 export const themeKey = (t: Theme): string => JSON.stringify([t.colors, boardUrl(), pieceUrl('w', 'k'), pieceUrl('b', 'p')]);
 

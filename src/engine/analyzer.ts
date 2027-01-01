@@ -64,12 +64,14 @@ export class Analyzer {
   /** The depth asked for when a position was last searched. A solved one can stop short of it. */
   private searched = new Map<string, number>();
   private game: string[] = [];
+  private sidePair: string[] = [];
   private focusFen: string | null = null;
   private focusEval: { fen: string; ev: PositionEval } | null = null;
   private open = false;
   private paused = false;
   private epoch = 0;
   private focusEpoch = 0;
+  private focusTimer?: ReturnType<typeof setTimeout>;
   private focusEngine: Engine | null = null;
   private batch: Slot[] = [];
   private inFlight = new Set<string>();
@@ -107,18 +109,31 @@ export class Analyzer {
 
   /** A different game starts from nothing; more moves in the same one keep what is known. */
   setGame(fens: string[], opts: { reset: boolean; newestFirst: boolean }): void {
+    if (!opts.reset && this.game === fens && this.newestFirst === opts.newestFirst) return;
     if (opts.reset) {
+      this.sidePair = [];
+      this.focusFen = null;
       this.forget();
     }
     this.newestFirst = opts.newestFirst;
     this.game = fens;
-    this.resume();
+    this.pump();
   }
 
-  focus(fen: string | null): void {
+  focus(fen: string | null, before?: string): void {
+    // A quick drag can skip a side position before its focused search starts.
+    // Grade both ends with batch workers without altering main-line progress.
+    this.sidePair = before && fen ? [before, fen] : [];
+    if (this.sidePair.length) this.pump();
     if (fen === this.focusFen) return;
+    const moving = this.focusFen !== null;
     this.focusFen = fen;
-    this.startFocus();
+    clearTimeout(this.focusTimer);
+    if (!moving || !this.running) return this.startFocus();
+    // Show any cached score immediately; skip deep searches on positions passed in a scrub.
+    this.focusEpoch++;
+    this.focusEngine?.stop();
+    this.focusTimer = setTimeout(() => this.startFocus(), 65);
   }
 
   evalOf = (fen: string): PositionEval | undefined => (this.open ? this.evals.get(fen) : undefined);
@@ -158,6 +173,7 @@ export class Analyzer {
   }
 
   private shutdown(): void {
+    clearTimeout(this.focusTimer);
     this.epoch++;
     this.focusEpoch++;
     this.focusEngine?.close();
@@ -211,6 +227,9 @@ export class Analyzer {
    * what it has already worked out.
    */
   private next(slot?: Slot): { fen: string; depth: number } | null {
+    for (const fen of this.sidePair) {
+      if (!this.reached(fen, QUICK_DEPTH) && !this.inFlight.has(fen)) return { fen, depth: QUICK_DEPTH };
+    }
     const n = this.game.length;
     for (const depth of [Math.min(QUICK_DEPTH, this.o.depth), this.o.depth]) {
       let best = -1;
@@ -230,10 +249,17 @@ export class Analyzer {
 
   private pump(): void {
     if (!this.running) return;
-    for (const f of this.game) {
-      if (this.evals.has(f)) continue;
-      const t = terminalEval(f);
-      if (t) this.store(f, t);
+    // Only the final position of a legal main line can be terminal.
+    for (const fen of this.sidePair) {
+      if (!this.evals.has(fen)) {
+        const t = terminalEval(fen);
+        if (t) this.store(fen, t);
+      }
+    }
+    const last = this.game.at(-1);
+    if (last && !this.evals.has(last)) {
+      const t = terminalEval(last);
+      if (t) this.store(last, t);
     }
     while (this.batch.length < this.o.workers && this.next()) {
       if (this.batch.some((b) => !b.busy)) break;

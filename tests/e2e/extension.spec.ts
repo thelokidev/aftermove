@@ -267,3 +267,38 @@ test('tabs are independent', async ({ context }) => {
   await a.bringToFront();
   await expect(pa.locator('#moves [aria-current]')).toHaveText(/Rd8#/);
 });
+
+test('replay latency and move list stability', async ({ context }) => {
+  const page = await context.newPage();
+  await page.goto('https://www.chess.com/game/live/1');
+  const panel = await panelOf(page);
+  await panel.locator('#moves .mv[aria-current]').waitFor();
+  const measure = () => panel.evaluate(async () => {
+    const samples: number[] = [];
+    const first = document.querySelector('#moves .mv');
+    for (let i = 0; i < 16; i++) {
+      const get = () => Array.from(document.querySelectorAll('#moves .mv')).findIndex(el => el.hasAttribute('aria-current'));
+      const old = get();
+      const start = performance.now();
+      document.querySelector<HTMLButtonElement>('#nav [aria-label="Previous move"]')!.click();
+      await new Promise<void>((resolve, reject) => {
+        const observe = () => {
+          if (get() !== old) return resolve();
+          if (performance.now() - start > 2000) return reject(new Error('Move stalled'));
+          requestAnimationFrame(observe);
+        };
+        requestAnimationFrame(observe);
+      });
+      samples.push(Math.round(performance.now() - start));
+    }
+    samples.sort((a,b) => a-b);
+    return { medianMs: samples[7], worstMs: samples[15], stable: first === document.querySelector('#moves .mv') };
+  });
+  const dock = await measure();
+  await menu(page).click();
+  await panel.locator('#board').waitFor();
+  const full = await measure();
+  console.log({ dock, full });
+  expect(dock.stable && full.stable).toBe(true);
+  expect(await pagePly(page)).toBe(17);
+});

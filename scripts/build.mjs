@@ -21,7 +21,7 @@ cpSync('LICENSE', 'dist/LICENSE');
 cpSync('node_modules/chess.js/LICENSE', 'dist/chess-js-LICENSE.txt');
 
 const options = {
-  entryPoints: { background: 'src/background.ts', content: 'src/content/main.ts', bridge: 'src/content/bridge.ts', panel: 'src/panel/panel.ts' },
+  entryPoints: { report: 'src/engine/report.ts', background: 'src/background.ts', content: 'src/content/main.ts', bridge: 'src/content/bridge.ts', panel: 'src/panel/panel.ts' },
   outdir: 'dist', bundle: true, format: 'iife', target: 'chrome116', charset: 'utf8', logLevel: 'info',
 };
 if (process.argv.includes('--watch')) await (await context(options)).watch();

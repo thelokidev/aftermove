@@ -1,15 +1,22 @@
 # Aftermove
 
-Version 2.0 is a renamed fork of [Kibitz by Harieshwar J A](https://github.com/HariEshwar-J-A/chess-analysis/tree/78e08a17d17418721d419764571196cde2e6de938645999380e2d20184929fbc). The original MIT license is included. The [earlier separate-tab edition](https://github.com/thelokidev/aftermove/tree/legacy/separate-tab) remains available. Version 2 uses its own local settings and does not migrate old reviews.
+Version 2 is a renamed fork of [Kibitz by Harieshwar J A](https://github.com/HariEshwar-J-A/chess-analysis/tree/78e08a17d17418721d419764571196cde2e6de938645999380e2d20184929fbc). The original MIT license is included. The [earlier separate-tab edition](https://github.com/thelokidev/aftermove/tree/legacy/separate-tab) remains available. Version 2 uses its own local settings and does not migrate old reviews.
 
 Free game analysis on Chess.com: a Chrome extension that adds Stockfish analysis to the site itself, in the site's own style. It works on your finished games, and live on games **other people** are playing. While you are playing, it is off.
 
 ![Aftermove analysis in a simulated Chess.com game](store/screenshot-1-game.png)
 
+## What's new in 2.1
+
+- Replay controls update on the next available animation frame. The page bridge reads back steps and jumps immediately.
+- A local worker grades changed positions while you navigate. The existing depth settings and the fair-play lock remain in place.
+- The board reuses its squares and the score sheet keeps its buttons while new evaluations arrive.
+- The original gold knight returns in the toolbar and sidebar.
+
 ## What it does
 
 - **Your old games.** Choose Aftermove in Chess.com's left menu. Your games are listed (from Chess.com's public API); click one to analyse it without leaving the page.
-- **The game on the page.** Game pages get a Aftermove tab in the sidebar. It follows the position on the board, and clicking a move or the graph moves the board.
+- **The game on the page.** Game pages get an Aftermove tab in the sidebar. It follows the position on the board, and clicking a move or the graph moves the board.
 - **Live games you are watching.** Evaluation, the top three lines and the move list keep up with the game.
 - **Game report.** Accuracy, every move graded, how the game went, key moments explained in words, what the errors were about, accuracy by phase and by piece, clock use, and what each player could work on.
 - **Grades on the board.** The move just played carries its grade on the piece, and the black-and-white chart has a coloured mark for every move. Click one to go there.
@@ -39,7 +46,7 @@ While you play, the panel and engine are not loaded, and the page reader passes 
 
 ## Install
 
-For the [packaged beta](https://github.com/thelokidev/aftermove/releases/tag/v2.0.0), unzip the archive, choose **Load unpacked** on the extensions page and select the folder containing manifest.json. Refresh Chess.com, then select **Aftermove** in the game sidebar. The toolbar action works on Chess.com pages. Version 2 needs extension storage and access to www.chess.com across the site.
+For the [packaged beta](https://github.com/thelokidev/aftermove/releases/tag/v2.1.0), unzip the archive, choose **Load unpacked** on the extensions page and select the folder containing manifest.json. Refresh Chess.com, then select **Aftermove** in the game sidebar. The toolbar action works on Chess.com pages. Version 2 needs extension storage and access to www.chess.com across the site.
 
 ### Build from source
 

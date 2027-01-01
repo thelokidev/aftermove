@@ -166,6 +166,7 @@ function materialSwing(fen: string, uci: string[], color: Color, max = 8): { swi
 
 /** Static exchange on one square: what the side to move wins by capturing there, at best. */
 function exchangeGain(c: Chess, square: Square): number {
+  if (!c.isAttacked(square, c.turn())) return 0;
   const caps = c.moves({ verbose: true }).filter((m) => m.to === square && m.captured);
   if (!caps.length) return 0;
   caps.sort((a, b) => VALUE[a.piece] - VALUE[b.piece]);
@@ -292,12 +293,13 @@ export function reviewMove(
   // Two searches of the same line can disagree a little; the engine's own move never loses ground.
   const winAfter = isBest && !reply.mated ? Math.max(pov(lineWin(reply)), winBefore) : pov(lineWin(reply));
   const drop = Math.max(0, winBefore - winAfter);
-  const legal = new Chess(p.before).moves().length;
+  const position = new Chess(p.before);
+  const book = opening && i < opening.bookPlies && drop < 10;
 
   let quality: Quality;
   // Even named lines hold blunders (the fool's mate has a name), so theory only excuses small losses.
-  if (opening && i < opening.bookPlies && drop < 10) quality = 'book';
-  else if (legal === 1) quality = 'forced';
+  if (book) quality = 'book';
+  else if (position.moves().length === 1) quality = 'forced';
   else if (drop >= 20) quality = 'blunder';
   else if (drop >= 10) quality = 'mistake';
   else if (drop >= 5) quality = 'inaccuracy';
@@ -313,14 +315,15 @@ export function reviewMove(
   if (clocks?.[i] !== undefined && clocks[i - 2] !== undefined) {
     seconds = Math.max(0, clocks[i - 2] - clocks[i] + increment);
   }
+  const bestLine = toSan(p.before, best.pv);
   const base: Omit<MoveReview, 'comment' | 'theme'> = {
     ply: i + 1, san: p.san, color: p.color, quality, winBefore, winAfter,
     accuracy: moveAccuracy(winBefore, winAfter),
     cpLoss: isBest ? 0 : Math.max(0, sign * (lineCp(best) - lineCp(reply))),
-    bestSan: isBest ? undefined : toSan(p.before, best.pv, 1)[0],
-    bestLine: toSan(p.before, best.pv),
+    bestSan: isBest ? undefined : bestLine[0],
+    bestLine,
     first: isBest,
-    piece: new Chess(p.before).get(p.uci.slice(0, 2) as Square)?.type ?? 'p',
+    piece: position.get(p.uci.slice(0, 2) as Square)?.type ?? 'p',
     phase: phaseOf(p.before, i + 1, opening?.bookPlies ?? 0),
     seconds,
   };

@@ -11,7 +11,7 @@ export const emptyState = (): GameState => ({
 const hidden = (el: Element | null): boolean => !el || el.getBoundingClientRect().width === 0;
 
 const SITE = 'Chess.com';
-const ICON = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none" aria-hidden="true"><path d="M12 5C6 5 2 12 2 12s4 7 10 7 10-7 10-7-4-7-10-7z" fill="currentColor" opacity=".9"/><circle cx="12" cy="12" r="4.4" fill="#81b64c"/></svg>';
+const ICON = '<svg width="24" height="24" aria-hidden="true" viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg"><rect x="1" y="1" width="46" height="46" rx="13" fill="#ffcb7d"/><path fill="#2c1a0d" d="M9 32c0-10 2-18 13-23l-1-4 9 6 6 9 4 5-5 5-9-5-3 5h9l3 5H13l5-9 5-6-8 4zM11 37h26v3H11z"/><path d="m28 16 5 3-5 1z" fill="#ffcb7d"/></svg>';
 
 
 /** What the page-side bridge reads off the board element. */
@@ -89,6 +89,7 @@ export class ChessComAdapter {
       sent = key;
       report(s);
     });
+    window.postMessage({ aftermove: 'ready' }, location.origin);
   }
 
   board(): HTMLElement | null {

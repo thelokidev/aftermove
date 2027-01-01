@@ -9,6 +9,10 @@ interface Shown { fen: string; last?: string; arrows: Arrow[]; badge: Badge | nu
 
 /** The full view's own board, drawn with the user's Chess.com board and pieces. Moves can be made on it. */
 export class Board {
+  // Preserve squares and piece images while engine arrows change or the user drags.
+  private readonly cells = Array.from({ length: 64 }, () => h('div'));
+  private readonly marks = svg('svg', { viewBox: '0 0 8 8' });
+  private themeVersion = 0;
   private shown: Shown | null = null;
   private from: string | null = null;
   private targets: { to: string; promotion?: string }[] = [];
@@ -16,6 +20,7 @@ export class Board {
   private drag: { el: HTMLElement; x: number; y: number; moved: boolean; again: boolean } | null = null;
 
   constructor(private el: HTMLElement, private onMove: (uci: string) => void) {
+    el.append(...this.cells, this.marks);
     el.addEventListener('pointerdown', (e) => this.down(e));
     el.addEventListener('pointermove', (e) => this.move(e));
     el.addEventListener('pointerup', (e) => this.up(e));
@@ -24,37 +29,48 @@ export class Board {
 
   draw(o: Shown): void {
     if (o.fen !== this.shown?.fen) this.from = this.choosing = this.drag = null, this.targets = [];
+    const prev = this.shown;
     this.shown = o;
+    const changedTheme = o.theme !== prev?.theme || !prev;
+    if (changedTheme) this.themeVersion++;
+    fill(this.marks, [o.arrows, o.badge, o.flipped], () =>
+      [...o.arrows.map((a) => arrow(a, o.flipped)), ...(o.badge ? [badge(o.badge, o.flipped)] : [])]);
     const { el } = this;
     const image = (ch: string) => {
       const white = ch === ch.toUpperCase();
       const src = o.theme?.pieces[(white ? 'w' : 'b') + ch.toLowerCase()];
       return src ? h('img', { src, alt: '', draggable: 'false' }) : h('span', { class: white ? 'pw' : 'pb' }, GLYPH[ch.toLowerCase()] + '\uFE0E');
     };
-    const look = o.theme && `${o.theme.board?.length}|${o.theme.pieces.wk?.length}|${o.theme.pieces.bp?.length}`;
-    fill(el, [o.fen, o.last, o.arrows, o.badge, o.flipped, look, this.from, this.choosing], () => {
+    if (changedTheme) {
       const board = o.theme?.board;
       el.style.backgroundImage = board ? `url("${board}")` : '';
       el.classList.toggle('plain', !board);
-      const rows = o.fen.split(' ')[0].split('/').map((r) => [...r.replace(/\d/g, (d) => ' '.repeat(+d))]);
-      const turn = o.fen.split(' ')[1];
-      const cells = Array.from({ length: 64 }, (_, i) => {
-        const [r, f] = o.flipped ? [7 - (i >> 3), 7 - (i & 7)] : [i >> 3, i & 7];
-        const ch = rows[r][f];
-        const sq = 'abcdefgh'[f] + (8 - r);
-        const cls = [(r + f) % 2 ? 'dark' : 'light'];
-        if (sq === this.from || o.last?.startsWith(sq) || o.last?.slice(2, 4) === sq) cls.push('last');
-        if (this.targets.some((t) => t.to === sq)) cls.push(ch === ' ' ? 'to' : 'take');
-        if (ch !== ' ' && (ch === ch.toUpperCase() ? 'w' : 'b') === turn) cls.push('mine');
-        return h('div', { class: cls.join(' '), 'data-sq': sq },
-          i % 8 === 0 && h('small', { class: 'rank' }, 8 - r), i >= 56 && h('small', { class: 'file' }, 'abcdefgh'[f]), ch === ' ' ? null : image(ch));
-      });
-      const marks = svg('svg', { viewBox: '0 0 8 8' }, ...o.arrows.map((a) => arrow(a, o.flipped)), ...(o.badge ? [badge(o.badge, o.flipped)] : []));
-      const chooser = this.choosing ? h('div', { class: 'promote', role: 'group', 'aria-label': 'Promote to' }, ...['q', 'r', 'b', 'n'].map((p) =>
-        h('button', { 'data-promote': p, 'aria-label': { q: 'Queen', r: 'Rook', b: 'Bishop', n: 'Knight' }[p] }, image(turn === 'w' ? p.toUpperCase() : p)))) : null;
-      return [...cells, marks, chooser];
+    }
+    if (prev !== o && !changedTheme && prev?.fen === o.fen && prev.last === o.last && prev.flipped === o.flipped) return;
+    const rows = o.fen.split(' ')[0].split('/').map((r) => [...r.replace(/\d/g, (d) => ' '.repeat(+d))]);
+    const turn = o.fen.split(' ')[1];
+    this.cells.forEach((cell, i) => {
+      const [r, f] = o.flipped ? [7 - (i >> 3), 7 - (i & 7)] : [i >> 3, i & 7];
+      const ch = rows[r][f];
+      const sq = 'abcdefgh'[f] + (8 - r);
+      const cls = [(r + f) % 2 ? 'dark' : 'light'];
+      if (sq === this.from || o.last?.startsWith(sq) || o.last?.slice(2, 4) === sq) cls.push('last');
+      if (this.targets.some((t) => t.to === sq)) cls.push(ch === ' ' ? 'to' : 'take');
+      if (ch !== ' ' && (ch === ch.toUpperCase() ? 'w' : 'b') === turn) cls.push('mine');
+      const style = cls.join(' ');
+      if (cell.className !== style) cell.className = style;
+      if (cell.dataset.sq !== sq) cell.dataset.sq = sq;
+      fill(cell, [sq, ch, this.themeVersion], () => [
+        i % 8 === 0 ? h('small', { class: 'rank' }, 8 - r) : null,
+        i >= 56 ? h('small', { class: 'file' }, 'abcdefgh'[f]) : null,
+        ch === ' ' ? null : image(ch),
+      ]);
     });
-    el.setAttribute('aria-label', `Board: ${o.fen}`);
+    el.querySelector('.promote')?.remove();
+    const chooser = this.choosing ? h('div', { class: 'promote', role: 'group', 'aria-label': 'Promote to' }, ...['q', 'r', 'b', 'n'].map((p) =>
+      h('button', { 'data-promote': p, 'aria-label': { q: 'Queen', r: 'Rook', b: 'Bishop', n: 'Knight' }[p] }, image(turn === 'w' ? p.toUpperCase() : p)))) : null;
+    if (chooser) el.append(chooser);
+    if (prev?.fen !== o.fen) el.setAttribute('aria-label', `Board: ${o.fen}`);
   }
 
   private redraw = () => this.shown && this.draw(this.shown);

@@ -1,6 +1,6 @@
 # Aftermove privacy policy
 
-This policy covers version 2.0. [Privacy information for version 1.1](https://github.com/thelokidev/aftermove/blob/v1.1.0/PRIVACY.md).
+This policy covers versions 2.0 and 2.1. [Privacy information for version 1.1](https://github.com/thelokidev/aftermove/blob/v1.1.0/PRIVACY.md).
 
 Aftermove has no server. Its developer does not receive, sell or share any data about you.
 
