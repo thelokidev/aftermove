@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Aftermove — Chess Replay & Analysis",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Review finished Chess.com games in a separate tab with offline Stockfish analysis, turning points and annotated PGN export.",
   "minimum_chrome_version": "120",
   "icons": { "16": "16.png", "32": "32.png", "48": "48.png", "128": "128.png" },

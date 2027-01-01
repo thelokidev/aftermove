@@ -429,18 +429,20 @@ export function Settings({ depth, start }: { depth: number; start: (depth: numbe
       <h3>How to read the review</h3>
       <p>
         Positive scores favor White, negative scores favor Black. M means forced mate. The graph shows
-        the evaluation after each move, with larger scores compressed.
+        White’s share below the curve and Black’s above. Large scores are compressed.
       </p>
       <p>
         Accuracy is Aftermove’s estimate from 0 to 100. It averages how well each move preserves the
         player’s estimated chances. Moves that lose at least 5.5 percentage points are key moments.
       </p>
       <p>
-        These estimates are independent of Chess.com’s scores. Short searches can miss tactics. Check the
-        engine line before drawing conclusions.
+        Book follows a known opening. Great (!) marks a clear engine standout. Brilliant (!!) also
+        requires a material sacrifice. Miss marks a lost winning chance. These estimates are independent
+        of Chess.com’s scores. Short searches can miss tactics. Check the engine line before drawing
+        conclusions.
       </p>
       <p className="privacy">
-        Aftermove 1.1 · Independent and not affiliated with Chess.com.{' '}
+        Aftermove 1.2 · Independent and not affiliated with Chess.com.{' '}
         <a href="credits.txt" target="_blank" rel="noreferrer">
           Open-source credits
         </a>

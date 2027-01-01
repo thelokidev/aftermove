@@ -1,5 +1,8 @@
 import { useState, useRef, useEffect } from 'react'
 import {
+  Copy,
+  Check,
+  AlertCircle,
   Star,
   BookOpen,
   ChevronRight,
@@ -9,7 +12,7 @@ import {
   X,
   ChartNoAxesCombined,
 } from 'lucide-react'
-import { type Game, type Score, display, labels, prefix, stats, variation } from './core.ts'
+import { type Game, type Score, display, negative, labels, prefix, stats, variation } from './core.ts'
 import { Badge, IconButton } from './board.tsx'
 type Props = {
   game: Game
@@ -28,19 +31,18 @@ function Graph({ game, scores, ply, go, summary }: Props) {
   return (
     <div className="graph">
       <svg preserveAspectRatio="none" viewBox="0 0 400 100" aria-hidden="true">
-        <defs>
-          <linearGradient id="area" x2="0%" y2="100%">
-            <stop offset="0%" stopColor="var(--accent)" stopOpacity=".48" />
-            <stop offset="100%" stopColor="var(--accent)" stopOpacity=".025" />
-          </linearGradient>
-        </defs>
+        {scores.length > 0 && (
+          <>
+            <path d={path + ' V0 H0Z'} fill="#151619" />
+            <path d={path + ' V100 H0Z'} fill="#f9fafb" />
+          </>
+        )}
         {[1, 2, 3, 4].map((i) => (
           <path key={i} d={'M' + i * 80 + ' 0v100'} className="gridline" />
         ))}
         <path d="M0 50H400" className="zero" />
         {scores.length > 0 && (
           <>
-            <path d={path + ' V50 H0Z'} fill="url(#area)" />
             <path d={path} className="curve" vectorEffect="non-scaling-stroke" />
           </>
         )}
@@ -82,9 +84,15 @@ function opening(game: Game) {
   return h.Opening || book || h.ECO || 'Standard chess'
 }
 export function Summary(
-  props: Props & { sample: boolean; download: () => void; about: (player: number) => void },
+  props: Props & {
+    pgn: string
+    sample: boolean
+    download: () => void
+    about: (player: number) => void
+  },
 ) {
   const { game, summary, sample, download, about } = props
+  const [copy, setCopy] = useState(0)
   const h = game.headers
   const [base, inc] = h.TimeControl?.replace(/^1\//, '').split('+') ?? []
   return (
@@ -93,6 +101,20 @@ export function Summary(
         <h1>Game summary</h1>
         {sample && <small className="chip">Sample game</small>}
         <div className="grow" />
+        <IconButton
+          label={['Copy original PGN', 'PGN copied', 'Copy blocked • retry'][copy]}
+          onClick={async () => {
+            try {
+              await navigator.clipboard.writeText(props.pgn)
+              setCopy(1)
+            } catch {
+              setCopy(2)
+            }
+            setTimeout(() => setCopy(0), 2000)
+          }}
+        >
+          {copy === 1 ? <Check /> : copy === 2 ? <AlertCircle /> : <Copy />}
+        </IconButton>
         <IconButton
           label="Export annotated PGN"
           disabled={props.scores.length <= game.moves.length}
@@ -174,7 +196,7 @@ export function MovePanel({
     grade = summary.grades[ply]
   const line = m ? variation(m.before, prev) : []
   const best = line[0]
-  const alt = grade > 0 && best
+  const alt = best && best.lan !== m.lan
   const response = score && m ? variation(m.after, score)[0] : null
   const color = m?.color === 'w' ? 'Black' : 'White'
   const note = !ply
@@ -183,29 +205,42 @@ export function MovePanel({
       ? 'This move has not been evaluated yet.'
       : m.san.endsWith('#')
         ? 'Checkmate. The king has no escape.'
-        : response && grade >= 3 && response.san.endsWith('#')
-          ? color + ' can deliver mate with ' + response.san + '.'
-          : grade >= 3 && score.mate && Math.sign(score.mate) === (m.color === 'w' ? -1 : 1)
-            ? color + ' can force mate in ' + Math.abs(score.mate) + '.'
-            : grade >= 3 && prev.mate && Math.sign(prev.mate) === (m.color === 'w' ? 1 : -1)
-              ? 'The forced mate slips away.'
-              : grade >= 3 && response?.captured
-                ? color + ' can now take the ' + names[response.captured] + ' on ' + response.to + '.'
-                : grade >= 3 && best?.captured
-                  ? 'The ' +
-                    names[best.piece] +
-                    ' could have taken the ' +
-                    names[best.captured] +
-                    ' on ' +
-                    best.to +
-                    '.'
-                  : grade >= 3 && response
-                    ? color + ' can respond with ' + response.san + ' to improve the position.'
-                    : grade === 0
-                      ? 'This matches the engine’s first choice.'
-                      : grade === 1
-                        ? 'A strong alternative to the engine’s first choice.'
-                        : 'A playable move, with a slightly stronger option.'
+        : grade === 8
+          ? 'This move follows a known opening line.'
+          : grade === 6
+            ? 'A sound sacrifice. The engine gives up material to preserve the position.'
+            : grade === 7
+              ? 'The strongest move stands out clearly from the next choice.'
+              : grade === 9
+                ? 'A winning opportunity slipped away. Compare the engine line.'
+                : response && negative(grade) && response.san.endsWith('#')
+                  ? color + ' can deliver mate with ' + response.san + '.'
+                  : negative(grade) && score.mate && Math.sign(score.mate) === (m.color === 'w' ? -1 : 1)
+                    ? color + ' can force mate in ' + Math.abs(score.mate) + '.'
+                    : negative(grade) && prev.mate && Math.sign(prev.mate) === (m.color === 'w' ? 1 : -1)
+                      ? 'The forced mate slips away.'
+                      : negative(grade) && response?.captured
+                        ? color +
+                          ' can now take the ' +
+                          names[response.captured] +
+                          ' on ' +
+                          response.to +
+                          '.'
+                        : negative(grade) && best?.captured
+                          ? 'The ' +
+                            names[best.piece] +
+                            ' could have taken the ' +
+                            names[best.captured] +
+                            ' on ' +
+                            best.to +
+                            '.'
+                          : negative(grade) && response
+                            ? color + ' can respond with ' + response.san + ' to improve the position.'
+                            : grade === 0
+                              ? 'This matches the engine’s first choice.'
+                              : grade === 1
+                                ? 'A strong alternative to the engine’s first choice.'
+                                : 'A playable move, with a slightly stronger option.'
   function cell(i: number) {
     const move = game.moves[i - 1]
     if (!move) return <div />

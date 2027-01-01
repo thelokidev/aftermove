@@ -15,35 +15,40 @@ export function cacheKey(saved: Saved) {
 
 export function FromSite({
   request,
+  cached,
   onReady,
 }: {
+  cached?: Saved
   request: RequestGame
-  onReady: (review: Saved) => void
+  onReady: (review: Saved, source?: string) => void
 }) {
   const [player, name] = useState(request.player)
   const [month, date] = useState(request.month || new Date().toISOString().slice(0, 7))
-  const [loading, busy] = useState(Boolean(player))
+  const [loading, busy] = useState(Boolean(player || request.ticket || cached))
   const [error, fail] = useState('')
   const [manual, show] = useState(false)
   const task = useRef<AbortController | null>(null)
   const [kind, id] = request.game.split('.')
-  function accept(pgn: string, fromArchive: boolean) {
+  function accept(pgn: string, source?: string) {
     const { headers } = parseGame(pgn)
     if (headers.Link && gameKey(headers.Link) !== request.game)
       throw Error(
         'The PGN link does not match this game. Select the original export for game ' + id + '.',
       )
     const black = headers.Black.toLowerCase() === player.trim().toLowerCase()
-    if (fromArchive && !black && headers.White.toLowerCase() !== player.trim().toLowerCase())
+    if (source && player && !black && headers.White.toLowerCase() !== player.trim().toLowerCase())
       throw Error('The archived players do not match this lookup.')
-    onReady({
-      pgn,
-      ply: 0,
-      depth: 12,
-      scores: [],
-      flipped: black,
-      gameId: fromArchive ? request.game : undefined,
-    })
+    onReady(
+      {
+        pgn,
+        ply: 0,
+        depth: 12,
+        scores: [],
+        flipped: black,
+        gameId: source ? request.game : undefined,
+      },
+      source,
+    )
   }
   async function search() {
     task.current?.abort()
@@ -60,7 +65,7 @@ export function FromSite({
         throw Error(
           'This finished game isn’t in that month’s public archive. Newly finished games may take time to appear. Check the month or use the original PGN.',
         )
-      accept(selected.pgn, true)
+      accept(selected.pgn, 'Archive')
     } catch (e) {
       if (controller === task.current)
         fail(
@@ -75,9 +80,39 @@ export function FromSite({
       if (controller === task.current) busy(false)
     }
   }
+  const cancelled = useRef(false)
   useEffect(() => {
-    if (request.player) void search()
+    async function start() {
+      if (request.ticket) {
+        try {
+          const pgn = await chrome.runtime.sendMessage({
+            type: 'after:claim',
+            ticket: request.ticket,
+          })
+          if (cancelled.current) return
+          if (typeof pgn === 'string') {
+            const h = parseGame(pgn).headers
+            if (!h.Link && !player) throw Error('Missing game identity')
+            if (cached?.pgn === pgn) {
+              onReady(cached, 'History')
+              return
+            }
+            accept(pgn, 'Share')
+            return
+          }
+        } catch {
+          /* A stale or incomplete export must never override a verified archive game. */
+        }
+      }
+      if (cancelled.current) return
+      if (cached) {
+        onReady(cached, 'History')
+      } else if (request.player) void search()
+      else busy(false)
+    }
+    void start()
     return () => {
+      cancelled.current = true
       task.current?.abort()
       task.current = null
     }
@@ -98,12 +133,11 @@ export function FromSite({
               <LoaderCircle size={21} className="spinner" />
               Finding your game…
             </h1>
-            <p role="status">
-              Checking {player}’s public archive for {month}. Analysis will begin automatically.
-            </p>
+            <p role="status">Validating the finished game. Analysis will begin automatically.</p>
             <button
               className="link"
               onClick={() => {
+                cancelled.current = true
                 task.current?.abort()
                 task.current = null
                 busy(false)
@@ -170,7 +204,7 @@ export function FromSite({
       </section>
       {manual && (
         <Dialog title="Import game" close={() => show(false)}>
-          <Importer pgnOnly open={(pgn) => accept(pgn, false)} />
+          <Importer pgnOnly open={(pgn) => accept(pgn)} />
         </Dialog>
       )}
     </main>

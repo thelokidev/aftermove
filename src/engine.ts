@@ -51,11 +51,16 @@ export function analyze(
   worker.onmessage = ({ data }) => {
     if (closed || typeof data !== 'string') return
     if (data === 'uciok') {
+      send('setoption name MultiPV value 2')
       send('ucinewgame')
       send('isready')
     } else if (data === 'readyok') next()
-    else if (data.startsWith('info depth')) latest = readScore(data, scores.length) ?? latest
-    else if (data.startsWith('bestmove ')) {
+    else if (data.startsWith('info depth')) {
+      const score = readScore(data, scores.length)
+      if (score && data.includes(' multipv 2 ')) {
+        if (latest) latest.second = score.cp
+      } else if (score) latest = score
+    } else if (data.startsWith('bestmove ')) {
       if (!latest) {
         fail()
         return

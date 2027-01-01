@@ -7,8 +7,22 @@ chrome.action.onClicked.addListener(async () => {
   else await chrome.tabs.create({ url: review })
 })
 
+// Keep PGNs out of URLs and disk. A suspended worker simply falls back to archive lookup.
+const transfers = new Map<string, string>()
 // Only a top-level extension content script can request the fixed local destination.
 chrome.runtime.onMessage.addListener((message, sender, reply) => {
+  if (
+    message?.type === 'after:claim' &&
+    sender.url?.split('#')[0] === review &&
+    sender.id === chrome.runtime.id &&
+    sender.frameId === 0
+  ) {
+    const pgn = transfers.get(message.ticket)
+    transfers.delete(message.ticket)
+    reply(pgn || null)
+    return
+  }
+  const pgn = message?.pgn
   const path = message?.path
   if (
     sender.id !== chrome.runtime.id ||
@@ -26,6 +40,12 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
   if (direct ? direct !== message.game : !/^\/play\/online\/?$/.test(url.pathname)) return
   const { game, player, month } = message
   const hash = new URLSearchParams({ game, player, month })
+  if (typeof pgn === 'string' && pgn.length <= 262144) {
+    const ticket = crypto.randomUUID()
+    transfers.set(ticket, pgn)
+    setTimeout(() => transfers.delete(ticket), 25000)
+    hash.set('ticket', ticket)
+  }
   chrome.tabs
     .create({
       url: review + '#' + hash.toString(),

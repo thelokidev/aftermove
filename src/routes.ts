@@ -1,4 +1,5 @@
 export interface RequestGame {
+  ticket?: string
   game: string
   player: string
   month: string

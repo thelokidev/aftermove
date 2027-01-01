@@ -94,7 +94,84 @@ function hints() {
     '[class*="game-info"] time[datetime],[class*="game-date"] time[datetime],time[data-cy*="game"][datetime]',
   )
   const date = Date.parse(time?.dateTime ?? '')
-  return { player, month: Number.isFinite(date) ? new Date(date).toISOString().slice(0, 7) : '' }
+  return {
+    player,
+    month: Number.isFinite(date) ? new Date(date).toISOString().slice(0, 7) : '',
+  }
+}
+
+// Use the site's visible export UI only after a trusted post-game click.
+async function sharedGame(game: string) {
+  const startUrl = location.href
+  const dialogs =
+    'dialog,[role="dialog"],[class*="cc-modal"],[class*="share-modal"],[class*="modal-share"],[class*="share-menu"],[class*="share-game"],[class*="share-component"],[class*="share-dialog"],[data-cy*="share-modal"],[class*="modal-content"]'
+  const actions =
+    controls +
+    ', [role="tab"], [data-cy*="share"], [class*="icon-share"], [class*="share-button"], [title="Share"],[class~="share"],[class~="share-ios"],[class*="share-icon"]'
+  const shown = (root: ParentNode, selector: string) =>
+    Array.from(root.querySelectorAll<HTMLElement>(selector)).filter(visible)
+  const named = (el: HTMLElement, re: RegExp) =>
+    [
+      title(el),
+      el.title,
+      el.dataset.cy,
+      el.getAttribute('data-tooltip-target'),
+      el.getAttribute('data-tooltip'),
+    ].some((v) => v && re.test(v.trim()))
+  const share = shown(document, actions).find(
+    (el) =>
+      named(el, /^(?:game[- ])?share(?:[- ](?:this )?game)?(?:-button)?$/i) ||
+      el.matches(
+        '[class~="share"],[class~="share-ios"],[class*="share-icon"],[class*="icon-share"],[class*="share-button"]',
+      ),
+  )
+  const previous = new Set(shown(document, dialogs))
+  let opened = false,
+    selected = false,
+    panel: HTMLElement | undefined
+  try {
+    for (let i = 0; i < 35; i++) {
+      if (location.href !== startUrl || target()?.game !== game) return
+      const roots = shown(document, dialogs)
+      for (const root of roots) {
+        const tab = shown(root, controls + ',[role="tab"],[class*="tab"],li,[data-cy*="pgn"]').find(
+          (el) => named(el, /^(?:share-)?pgn(?:-tab)?$/i),
+        )
+        const data = shown(root, 'textarea,pre,code,[data-cy*="pgn"],[contenteditable="true"]')
+          .map((el) => (el instanceof HTMLTextAreaElement ? el.value : el.textContent || ''))
+          .find(
+            (v) =>
+              v.trimStart().startsWith('[') &&
+              /\[Result\s+"(?:1-0|0-1|1\/2-1\/2)"\]/.test(v) &&
+              /(?:1-0|0-1|1\/2-1\/2)\s*$/.test(v),
+          )
+        if (!tab && !data) continue
+        panel = root
+        if (data && data.length <= 262144) return data.trim()
+        if (tab && !selected) {
+          selected = true
+          tab.click()
+          break
+        }
+      }
+      if (!opened && !panel) {
+        if (!share) return
+        opened = true
+        ;(share.closest<HTMLElement>(controls) || share).click()
+      }
+      await new Promise((r) => setTimeout(r, 100))
+    }
+  } finally {
+    if (opened && panel && !previous.has(panel) && location.href === startUrl) {
+      shown(panel, controls)
+        .find(
+          (el) =>
+            named(el, /^close(?: (?:dialog|share|modal))?$/i) ||
+            el.matches('[class*="close-button"],[data-cy="modal-close"]'),
+        )
+        ?.click()
+    }
+  }
 }
 
 const host = document.createElement('div')
@@ -108,7 +185,7 @@ style.textContent =
 const button = document.createElement('button')
 button.type = 'button'
 button.setAttribute('aria-label', 'Aftermove Review')
-button.title = 'Open this finished game in a separate Aftermove tab'
+button.title = 'Copy finished PGN and analyze in a separate tab'
 function label(text: string) {
   const icon = document.createElement('span')
   icon.setAttribute('aria-hidden', 'true')
@@ -128,11 +205,16 @@ button.addEventListener('click', async (event) => {
   }
   button.disabled = true
   try {
+    label('Getting PGN…')
+    const info = hints()
+    const pgn = await sharedGame(current.game).catch(() => undefined)
+    if (target()?.game !== current.game) return
     const ok = await chrome.runtime.sendMessage({
       type: 'after:review',
       path: location.pathname,
       game: current.game,
-      ...hints(),
+      ...info,
+      pgn,
     })
     if (!ok) throw Error()
     label('Review opened ↗')

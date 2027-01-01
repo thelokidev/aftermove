@@ -70,14 +70,41 @@ function theme() {
 document.documentElement.dataset.theme = theme()
 const request = requestedGame()
 function Entry() {
-  const [game, setGame] = useState<Saved | undefined>(() =>
-    request ? initial.find((x) => cacheKey(x) === request.game) : (initial[0] ?? demo),
-  )
+  const [game, setGame] = useState<Saved | undefined>(() => (request ? undefined : (initial[0] ?? demo)))
   useEffect(() => {
     if (game && location.hash) window.history.replaceState(null, '', location.pathname)
   }, [game])
-  if (!game && request) return <FromSite request={request} onReady={setGame} />
-  return <App first={game ?? demo} />
+  const [notice, setNotice] = useState('')
+  function imported(saved: Saved, source?: string) {
+    setGame(saved)
+    if (!source) return
+    const status = (message: string) => {
+      setNotice(source + ' · ' + message)
+      setTimeout(() => setNotice(''), 4500)
+    }
+    navigator.clipboard.writeText(saved.pgn).then(
+      () => status('PGN copied'),
+      () => status('Clipboard blocked. Use Copy original PGN.'),
+    )
+  }
+  if (!game && request)
+    return (
+      <FromSite
+        cached={initial.find((x) => cacheKey(x) === request.game)}
+        request={request}
+        onReady={imported}
+      />
+    )
+  return (
+    <>
+      <App first={game ?? demo} />
+      {notice && (
+        <div className="copy-notice" role="status">
+          {notice}
+        </div>
+      )}
+    </>
+  )
 }
 function App({ first }: { first: Saved }) {
   const [palette, chooseTheme] = useState(theme)
@@ -114,7 +141,11 @@ function App({ first }: { first: Saved }) {
     [move, preview, ply, scores],
   )
   const branch = line[preview]
-  const visible = { game, ply: branch ? ply - 1 : ply, branch: line.slice(0, preview + 1) }
+  const visible = {
+    game,
+    ply: branch ? ply - 1 : ply,
+    branch: line.slice(0, preview + 1),
+  }
   const refs = useRef(scores)
   refs.current = scores
   useEffect(() => {
@@ -170,7 +201,15 @@ function App({ first }: { first: Saved }) {
     setPly(value.ply)
   }
   function load(pgn: string, _game: Game, reverse: boolean) {
-    open(history.find((s) => s.pgn === pgn) ?? { pgn, ply: 0, depth: 12, scores: [] }, reverse)
+    open(
+      history.find((s) => s.pgn === pgn) ?? {
+        pgn,
+        ply: 0,
+        depth: 12,
+        scores: [],
+      },
+      reverse,
+    )
   }
   function remove(value?: Saved) {
     const rest = value ? history.filter((x) => x !== value) : []
@@ -305,6 +344,7 @@ function App({ first }: { first: Saved }) {
         <aside>
           <Summary
             {...props}
+            pgn={item.pgn}
             sample={isDemo}
             download={download}
             about={(i) => {

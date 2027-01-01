@@ -148,17 +148,10 @@
     background: #ffffff0b;
     border-color: #ffffff10;
   }
-  & .graph,
   & textarea,
   & input:not([type='range']) {
     background: #160f0dc9;
     border-color: #634b37;
-  }
-  & .curve {
-    stroke: var(--accent);
-  }
-  & .cursor i {
-    background: var(--accent);
   }
   & .tabs [aria-pressed='true'],
   & .link,

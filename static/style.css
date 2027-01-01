@@ -521,7 +521,7 @@ h2 {
 .graph {
   position: relative;
   height: clamp(65px, 10dvh, 122px);
-  background: #141519;
+  background: #494a4e;
   border-radius: 8px;
   margin-top: 15px;
   box-shadow: 0 0 0 1px #ffffff06;
@@ -550,16 +550,16 @@ h2 {
   outline: 2px solid var(--accent);
 }
 .curve {
-  stroke: #b69cff;
+  stroke: #86898e;
   fill: none;
   stroke-linejoin: round;
   stroke-width: 2.1;
 }
 .gridline {
-  stroke: #ffffff0d;
+  stroke: #88888836;
 }
 .zero {
-  stroke: #ffffff36;
+  stroke: #888a8e;
   stroke-dasharray: 4 4;
 }
 .dot,
@@ -577,10 +577,10 @@ h2 {
   top: 0;
   bottom: 0;
   width: 1.5px;
-  background: #f1efffbc;
+  background: #82858a;
 }
 .cursor i {
-  background: #c5b3ff;
+  background: #191a1c;
   width: 10px;
   height: 10px;
   border: 2px solid white;
@@ -669,32 +669,55 @@ h2 {
   margin: 0 4px;
 }
 .g0 {
-  --color: #70dbb0;
+  --color: #9ed878;
+  --badge: #81b64c;
 }
 .g1 {
-  --color: #89c0fd;
+  --color: #9ed878;
+  --badge: #81b64c;
 }
 .g2 {
-  --color: #b1bacb;
+  --color: #b7cf9e;
+  --badge: #96bc4b;
 }
 .g3 {
   --color: #f9d272;
+  --badge: #f7c631;
 }
 .g4 {
   --color: #ffa367;
+  --badge: #e58f2a;
 }
 .g5 {
-  --color: #ff777f;
+  --color: #ff8585;
+  --badge: #ca3431;
+}
+.g6 {
+  --color: #43dbce;
+  --badge: #1baca6;
+}
+.g7 {
+  --color: #89c0fd;
+  --badge: #5c8bb0;
+}
+.g8 {
+  --color: #e7be96;
+  --badge: #a4815c;
+}
+.g9 {
+  --color: #ff9292;
+  --badge: #e25654;
 }
 .badge {
-  background: var(--color);
+  background: var(--badge);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   width: 17px;
   height: 17px;
   border-radius: 50%;
-  color: #131920;
+  color: white;
+  text-shadow: 0 1px 1px #0003;
   font-weight: 850;
   letter-spacing: -0.6px;
   line-height: 1;
@@ -1257,4 +1280,30 @@ kbd {
   * {
     transition: none !important;
   }
+}
+
+.badge.g8 svg {
+  fill: none;
+  stroke-width: 3;
+}
+.graph .dot {
+  background: var(--badge);
+}
+
+.copy-notice {
+  position: fixed;
+  z-index: 10;
+  left: 50%;
+  transform: translateX(-50%);
+  top: 10px;
+  padding: 10px 16px;
+  background: #202225;
+  color: white;
+  border: 1px solid #ffffff30;
+  border-radius: 10px;
+  box-shadow: 0 5px 16px #0006;
+  pointer-events: none;
+  font-size: 14px;
+  width: max-content;
+  max-width: 90vw;
 }

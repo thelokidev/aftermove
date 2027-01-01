@@ -1,6 +1,12 @@
+import openings from './openings.json' with { type: 'json' }
 import { Chess, DEFAULT_POSITION, type Move } from 'chess.js'
 
-export type Score = { cp: number; mate?: number; pv: string[] }
+export type Score = {
+  second?: number
+  cp: number
+  mate?: number
+  pv: string[]
+}
 export type Game = {
   headers: Record<string, string>
   moves: Move[]
@@ -136,25 +142,81 @@ export function display(e?: Score) {
   return (e.cp > 0 ? '+' : '') + (e.cp / 100).toFixed(2)
 }
 export const chance = (cp: number) => 1 / (1 + Math.exp(-cp / 275))
-export const labels = ['Best', 'Excellent', 'Good', 'Inaccuracy', 'Mistake', 'Blunder'] as const
+export const labels = [
+  'Best',
+  'Excellent',
+  'Good',
+  'Inaccuracy',
+  'Mistake',
+  'Blunder',
+  'Brilliant',
+  'Great',
+  'Book',
+  'Miss',
+] as const
+export const negative = (grade: number) => (grade >= 3 && grade <= 5) || grade === 9
+const book = new Set<string>()
+for (const line of openings) {
+  let prefix = ''
+  for (const san of line.split(' ')) {
+    prefix = prefix ? prefix + ' ' + san : san
+    book.add(prefix)
+  }
+}
+const material = { k: 0, q: 9, r: 5, b: 3, n: 3, p: 1 }
+function exceptional(m: Move, a: Score, b: Score) {
+  const dir = m.color === 'w' ? 1 : -1
+  const gap = a.second === undefined ? 0 : dir * (chance(a.cp) - chance(a.second))
+  if (gap < 0.1 || dir * b.cp < -60 || m.san.endsWith('#')) return 0
+  // Require a concrete sacrifice in the engine reply and exclude immediate material recovery.
+  if (material[m.piece] >= 3 && b.pv[0]?.slice(2, 4) === m.to && dir * a.cp < 500) {
+    const [take, reply] = variation(m.after, b)
+    const cost =
+      material[m.piece] -
+      (m.captured ? material[m.captured] : 0) -
+      (reply?.captured ? material[reply.captured] : 0)
+    if (take?.captured === m.piece && reply && cost >= 2) return 6
+  }
+  return 7
+}
 export function rate(m: Move, before: Score, after: Score) {
   if (before.pv[0] === m.lan || m.san.endsWith('#')) return { grade: 0, loss: 0 }
   const loss = Math.max(0, (chance(before.cp) - chance(after.cp)) * (m.color === 'w' ? 1 : -1))
-  return { grade: loss >= 0.23 ? 5 : loss >= 0.12 ? 4 : loss >= 0.055 ? 3 : loss >= 0.021 ? 2 : 1, loss }
+  return {
+    grade: loss >= 0.23 ? 5 : loss >= 0.12 ? 4 : loss >= 0.055 ? 3 : loss >= 0.021 ? 2 : 1,
+    loss,
+  }
 }
 export function stats(game: Game, scores: Score[]) {
   const totals = [0, 0],
     counts = [0, 0],
     keys: number[] = []
   const grades: number[] = []
+  let opening = ''
   game.moves.slice(0, Math.max(0, scores.length - 1)).forEach((m, i) => {
     const { grade, loss } = rate(m, scores[i], scores[i + 1])
     totals[i % 2] += 100 * Math.exp(-5 * loss)
     counts[i % 2]++
-    grades[i + 1] = grade
-    if (grade >= 3) keys.push(i + 1)
+    if (i < 24) opening += (i ? ' ' : '') + m.san
+    const dir = m.color === 'w' ? 1 : -1
+    const before = scores[i],
+      after = scores[i + 1]
+    const miss = grade >= 4 && before.cp * dir >= 180 && after.cp * dir <= 60 && after.cp * dir >= -100
+    grades[i + 1] =
+      i < 24 && grade < 3 && book.has(opening)
+        ? 8
+        : grade === 0
+          ? exceptional(m, before, after)
+          : miss
+            ? 9
+            : grade
+    if (negative(grades[i + 1])) keys.push(i + 1)
   })
-  return { grades, keys, accuracy: counts.map((n, i) => (n ? (totals[i] / n).toFixed(1) : '—')) }
+  return {
+    grades,
+    keys,
+    accuracy: counts.map((n, i) => (n ? (totals[i] / n).toFixed(1) : '—')),
+  }
 }
 export function variation(fen: string, score?: Score) {
   const board = new Chess(fen)
@@ -176,12 +238,13 @@ export function annotated(game: Game, scores: Score[]) {
       c.setHeader(key, value.replace(/["\\\r\n]/g, ''))
   }
   c.setHeader('Annotator', 'Aftermove with Stockfish 19 Lite')
+  const { grades } = stats(game, scores)
   game.moves.forEach((m, i) => {
     c.move(m.san)
     const score = scores[i + 1]
     if (!score) return
-    const { grade } = rate(m, scores[i], score)
-    const best = grade ? variation(m.before, scores[i])[0]?.san : null
+    const grade = grades[i + 1]
+    const best = scores[i].pv[0] !== m.lan ? variation(m.before, scores[i])[0]?.san : null
     const clock = game.clocks[i]
     const evaluation = score.mate !== undefined ? '#' + score.mate : (score.cp / 100).toFixed(2)
     c.setComment(

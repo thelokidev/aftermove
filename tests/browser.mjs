@@ -38,8 +38,8 @@ try {
   await audit()
   await click('Next in line')
   await press('Escape')
-  await click('Key moments 7')
-  assert.equal(await page.locator('.cell').count(), 7)
+  await click('Key moments 9')
+  assert.equal(await page.locator('.cell').count(), 9)
   await click('Moves')
   await press('Home')
   await click('Play')
@@ -130,7 +130,7 @@ try {
     )
   }
   assert.deepEqual(errors, [])
-  const zip = unzipSync(await readFile('Aftermove-1.1.0.zip'))
+  const zip = unzipSync(await readFile('Aftermove-1.2.0.zip'))
   assert.ok(zip['manifest.json'] && zip['stockfish-19-lite-single.wasm'])
   console.log('Responsive layouts and ZIP checks passed')
 } finally {

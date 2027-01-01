@@ -6,7 +6,7 @@
 
 ## Features
 
-- Post-game launcher with exact game-ID matching and automatic analysis when the public archive has the game.
+- One-click Share → PGN import, automatic clipboard copy and local analysis in a separate tab.
 - Manual PGN file and text import, plus optional monthly archive search.
 - Local Stockfish 19 Lite WebAssembly engine with depth 10, 12 and 16 searches, progress, pause, resume and retry.
 - Move classifications, per-player accuracy estimates, interactive evaluation chart, key moments and legal engine continuation previews.
@@ -37,12 +37,12 @@ The build creates the unpacked extension in `dist/` and a versioned ZIP in the r
 2. Enable **Developer mode**, choose **Load unpacked** and select the generated **dist** folder. If using the ZIP, extract it first and select the extracted folder containing `manifest.json`.
 3. Pin Aftermove to the toolbar and click the knight icon. A fictional Italian Game opens on a missed capture so you can try the controls.
 
-Keep the unpacked folder in place while the extension is installed. To update from 1.0 using this workspace, click Reload on the existing Aftermove card in chrome://extensions or brave://extensions. The new version requests access to supported Chess.com pages. Refresh the finished game page after updating. Wait until any game in progress is over.
+Keep the unpacked folder in place while the extension is installed. To update an earlier version using this workspace, click Reload on the existing Aftermove card in chrome://extensions or brave://extensions. Version 1.2 uses the same permissions as 1.1. Refresh the finished game page after updating. Wait until any game in progress is over.
 
 ## Review a game
 
 1. Open a completed game on www.chess.com. Look for the gold **Aftermove Review** button above the site's review or rematch controls. It stays hidden during normal play. The button depends on the visible post-game layout.
-2. Click once. A new tab checks local history first. For new games, it looks up a player’s monthly public archive and matches the exact game ID. The selected game opens at the initial position and Stockfish starts automatically.
+2. Click once. Aftermove opens the visible Share dialog, selects PGN and passes the completed export to a separate review tab. This **replaces your clipboard** with the validated PGN if your browser permits it. Use the copy icon beside Game summary to retry. When the export is unavailable, Aftermove checks local history and then the monthly public archive for the exact game ID. The selected game opens at the initial position and Stockfish starts automatically.
 3. If a player name is missing, enter either player. When no game date is visible the search defaults to the current UTC month. For older games, select the correct month. If the service is delayed or unavailable, retry later or use the original PGN. Aftermove never selects the most recent game as a substitute.
 4. The default walnut theme places navigation below the move list on desktop. The palette icon switches between walnut and slate.
 
@@ -71,18 +71,22 @@ Keep the unpacked folder in place while the extension is installed. To update fr
 
 ## Scope and limits
 
-This is for post-game study only. The on-site script locates the finished-game controls and adds a launcher. It does not inspect the board or move list, click site controls, suggest moves on the site, or use undocumented endpoints. Use Aftermove only after play ends. The importer checks the site, both player names, final result, initial position, legal main line and any definitive terminal result. Manual exports are user-provided text. Their provenance and actual end time cannot be independently verified offline. A single export must be at most 256 KiB and 1,000 half-moves. Chess variants, custom starting positions and unfinished games are unsupported.
+This is for post-game study only. The on-site script locates the finished-game controls and adds a launcher. It does not inspect the board or move list, click gameplay controls, suggest moves on the site, or use undocumented endpoints. Use Aftermove only after play ends. The importer checks the site, both player names, final result, initial position, legal main line and any definitive terminal result. Manual exports are user-provided text. Their provenance and actual end time cannot be independently verified offline. A single export must be at most 256 KiB and 1,000 half-moves. Chess variants, custom starting positions and unfinished games are unsupported.
 
 The engine runs in a local worker using the single-threaded Stockfish 19 Lite build. The archive uses [Chess.com’s published data service](https://support.chess.com/en/articles/9650547-what-is-the-pubapi-and-how-do-i-use-it). See [Chess.com’s fair play guidance](https://support.chess.com/en/articles/8568369-what-do-i-need-to-know-about-fair-play-on-chess-com). Aftermove does not access paid reports or reproduce official scores.
 
 ## Scoring
 
-Scores measure the board position. Positive favors White. Negative favors Black. M indicates forced mate. A player may lose on time or resign even with a favorable board. The graph compresses large evaluations using a hyperbolic tangent.
+Scores measure the board position. Positive favors White. Negative favors Black. M indicates forced mate. A player may lose on time or resign even with a favorable board. White fills the area below the curve and Black fills the area above it. The graph compresses large evaluations using a hyperbolic tangent.
 
 For centipawns x the White chance estimate is 1 / (1 + exp(−x / 275)). Black uses the complement. This is a scoring heuristic, not a calibrated prediction. The loss L is the mover’s chance before the move minus the chance after, floored at zero. An engine first choice or checkmating move has zero loss. The per-player accuracy estimate is the arithmetic mean of 100 × exp(−5L) over analyzed moves. Early scores are provisional.
 
 | Category | Rule |
 | --- | --- |
+| Book | Opening prefix from the [Lichess CC0 opening collection](https://github.com/lichess-org/chess-openings/tree/468fab651fdf9d85683f1536b60a90c069b45c32), up to 24 half-moves, loss below 5.5 points |
+| Brilliant (!!) | Great move offering a non-pawn piece with at least two points of net material given up through the next two engine plies, starting below +5 for the mover |
+| Great (!) | First choice beating the second by at least 10 chance points, leaving at least −0.60 for the mover |
+| Miss (×) | Loss of 12 points or more dropping from at least +1.80 to between −1.00 and +0.60 for the mover |
 | Best | Engine first choice or checkmate |
 | Excellent | Other moves losing less than 2.1 percentage points |
 | Good | At least 2.1 and below 5.5 |
@@ -90,15 +94,16 @@ For centipawns x the White chance estimate is 1 / (1 + exp(−x / 275)). Black u
 | Mistake | At least 12 and below 23 |
 | Blunder | At least 23 |
 
-The last three categories are key moments. Explanations use tactical facts from the move and engine lines, with no remote language model. Deeper searches may change classifications. Resuming starts with a fresh engine hash table and can lead to small score differences.
+Inaccuracies, mistakes, misses and blunders are key moments. Special categories take precedence over ordinary ones. New analyses use two Stockfish lines. Reanalyze older saved games to enable Great and Brilliant detection. Explanations use tactical facts from the move and engine lines, with no remote language model. Deeper searches may change classifications. Resuming starts with a fresh engine hash table and can lead to small score differences.
 
 ## Architecture
 
 ```mermaid
 flowchart LR
     A["Finished game page"] -->|Click Aftermove Review| B["MV3 service worker"]
-    B -->|Game ID and lookup hints| C["Aftermove review tab"]
-    C --> D{"Game in local history?"}
+    B -->|One-use PGN transfer and lookup hints| C["Aftermove review tab"]
+    C -->|Valid Share export| F
+    C -->|No usable export| D{"Game in local history?"}
     D -->|Yes| G["Review interface"]
     D -->|No| E["Public monthly archive lookup"]
     E -->|Exact finished-game match| F["PGN validation and legal replay"]
@@ -115,7 +120,7 @@ flowchart LR
 | [src/button.ts](src/button.ts) | Post-game control detection, launcher placement and route changes |
 | [src/routes.ts](src/routes.ts) | Current and legacy game URL normalization and request validation |
 | [src/launch.ts](src/launch.ts) | Service worker, message validation and review tab creation |
-| [src/import-game.tsx](src/import-game.tsx) | Cache-first, exact-game archive import and PGN fallback |
+| [src/import-game.tsx](src/import-game.tsx) | Share export, cache, exact-game archive import and PGN fallback |
 | [src/core.ts](src/core.ts) | PGN parsing with chess.js, archive fetching, scoring and annotated export |
 | [src/engine.ts](src/engine.ts) | Sequential UCI communication, cancellation, timeouts and score reporting |
 | [src/app.tsx](src/app.tsx) | Review state, navigation, history and theme preference |
@@ -160,9 +165,9 @@ The release command runs TypeScript checks, unit tests, a local production bundl
 | `npm run e2e` | Browser testing with Stockfish, fixtures and accessibility checks |
 | `npm run release` | Complete local verification and packaging workflow |
 
-### Current status (v1.1.0)
+### Current status (v1.2.0)
 
-Ten unit tests and both Chromium workflows passed. The automated browser suite exercises real WebAssembly analysis, replay, export, storage, launcher navigation, exact ID matching, failed archive requests and PGN recovery. Live Chess.com requests returned HTTP 403 in the test environment. Actual placement on a completed Chess.com page and successful live automatic retrieval still need verification. The browser extension is available for local installation.
+Eleven unit tests and both Chromium workflows passed. The automated browser suite exercises real WebAssembly analysis, replay, export, storage, launcher navigation, simulated Share dialog and clipboard transfer, exact ID matching, failed archive requests and PGN recovery. Live Chess.com requests returned HTTP 403 in the test environment. Actual placement on a completed Chess.com page and successful live automatic retrieval still need verification. The browser extension is available for local installation.
 
 - [Implementation plan](PLAN.md) and [privacy notes](PRIVACY.md)
 - [Verification and outstanding checks](VERIFICATION.md)

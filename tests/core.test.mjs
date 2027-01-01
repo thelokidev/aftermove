@@ -121,3 +121,18 @@ test('archive lookup fixes the host and validates the path', () => {
     assert.throws(() => archiveUrl(s, '2026-01'))
   assert.throws(() => archiveUrl('cat', '2025-14'))
 })
+
+test('book lines, exceptional moves and missed chances use consistent export labels', () => {
+  const at = (cp, pv = [], second) => ({ cp, pv, second })
+  assert.equal(stats(game, [at(0), at(0)]).grades[1], 8)
+  const g = parseGame(mate)
+  assert.equal(stats(g, [at(250), at(0)]).grades[1], 9)
+  const line = parseGame(mate.replace('1. f3 e5 2. g4 Qh4#', '1. a4 e5 2. Nf3 Nc6 3. Nxe5'))
+  const values = [at(0), at(0), at(0), at(0), at(100, ['f3e5'], -100), at(80, ['c6e5', 'd2d4'])]
+  assert.equal(stats(line, values).grades[5], 6)
+  assert.match(annotated(line, values), /Brilliant/)
+  values[5] = at(80)
+  assert.equal(stats(line, values).grades[5], 7)
+  values[4].second = 99
+  assert.equal(stats(line, values).grades[5], 0)
+})

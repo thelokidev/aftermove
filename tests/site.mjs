@@ -34,7 +34,12 @@ try {
     return route.fulfill({
       json: {
         games: [
-          { ...game, url: url + '0', end_time: 1745222500, pgn: pgn.replace('Cat', 'Unrelated') },
+          {
+            ...game,
+            url: url + '0',
+            end_time: 1745222500,
+            pgn: pgn.replace('Cat', 'Unrelated'),
+          },
           { ...game, url: url.replace('live', 'daily') },
           game,
         ],
@@ -127,6 +132,39 @@ try {
   console.log(
     'Route changes, delayed archive, 403, wrong PGN protection, manual recovery and linked games passed',
   )
+  await site.goto('https://www.chess.com/game/live/105')
+  const shared = pgn.replace('/103', '/105')
+  await render(native + '<button aria-label="Share"><span></span></button>')
+  await site.evaluate((data) => {
+    document.querySelector('[aria-label="Share"]').onclick = () => {
+      const panel = document.createElement('div')
+      panel.setAttribute('role', 'dialog')
+      panel.innerHTML = '<button role="tab">PGN</button><button aria-label="Close">×</button>'
+      panel.firstChild.onclick = () =>
+        setTimeout(() => {
+          const field = document.createElement('textarea')
+          field.value = data
+          panel.append(field)
+        }, 100)
+      panel.lastChild.onclick = () => panel.remove()
+      document.body.append(panel)
+    }
+  }, shared)
+  const count = calls.length
+  const direct = await open()
+  await direct.getByText('Analysis complete').waitFor()
+  assert.equal(calls.length, count)
+  assert.equal(await site.locator('[role=dialog]').count(), 0)
+  assert.equal(await direct.locator('.cell').count(), 4)
+  assert.equal(direct.url().includes('#'), false)
+  assert.equal(await direct.evaluate(() => JSON.parse(localStorage['aftermove.v1'])[0].pgn), shared)
+  await context.grantPermissions(['clipboard-read'])
+  assert.equal(
+    (await direct.evaluate(() => navigator.clipboard.readText())).replaceAll('\r', ''),
+    shared,
+  )
+  await direct.close()
+  console.log('Share → PGN, automatic clipboard, no archive calls, local analysis and cleanup passed')
 } finally {
   await context.close()
 }

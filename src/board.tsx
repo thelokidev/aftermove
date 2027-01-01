@@ -1,6 +1,6 @@
 import { Chess, type Move, type Color } from 'chess.js'
 import { useMemo, type ReactNode } from 'react'
-import { Check, Star, ThumbsUp, CircleDashed, Clock3 } from 'lucide-react'
+import { BookOpen, X, Check, Star, ThumbsUp, CircleDashed, Clock3 } from 'lucide-react'
 import { chance, display, type Score, type Game, labels } from './core.ts'
 
 export function IconButton({
@@ -37,8 +37,21 @@ export function Piece({ name }: { name: string }) {
 export function Badge({ value }: { value?: number }) {
   if (value === undefined) return <CircleDashed className="muted" size={14} />
   return (
-    <span className={'badge g' + value} title={labels[value]} aria-label={labels[value]}>
-      {[<Star fill="currentColor" />, <Check strokeWidth={3} />, <ThumbsUp />, '?!', '?', '??'][value]}
+    <span role="img" className={'badge g' + value} title={labels[value]} aria-label={labels[value]}>
+      {
+        [
+          <Star fill="currentColor" />,
+          <Check strokeWidth={3} />,
+          <ThumbsUp fill="currentColor" />,
+          '?!',
+          '?',
+          '??',
+          '!!',
+          '!',
+          <BookOpen fill="currentColor" strokeWidth={1.6} />,
+          <X strokeWidth={4} />,
+        ][value]
+      }
     </span>
   )
 }
