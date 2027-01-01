@@ -1,5 +1,9 @@
 node_modules/
 dist/
-*.zip
+release/
+test-results/
+playwright-report/
+
 artifacts/
+*.zip
 *.log

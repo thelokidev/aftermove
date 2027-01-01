@@ -1,83 +1,28 @@
-import { build } from 'esbuild'
-import sharp from 'sharp'
-import { wood } from './wood.mjs'
-import { zipSync } from 'fflate'
-import { readFile, writeFile, cp, mkdir, readdir, copyFile } from 'node:fs/promises'
-await mkdir('dist', { recursive: true })
-await cp('static', 'dist', { recursive: true })
-await wood('dist/wood.webp')
-await build({
-  entryPoints: ['src/app.tsx', 'src/button.ts', 'src/launch.ts'],
-  outdir: 'dist',
-  bundle: true,
-  target: 'chrome120',
-  define: { 'process.env.NODE_ENV': '"production"' },
-  minify: true,
-  legalComments: 'inline',
-})
-for (const size of [16, 32, 48, 128]) {
-  await sharp('static/mark.svg', { density: 384 })
-    .resize(size)
-    .png()
-    .toFile('dist/' + size + '.png')
+import { context, build } from 'esbuild';
+import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+
+rmSync('dist', { recursive: true, force: true });
+mkdirSync('dist/engine', { recursive: true });
+for (const f of ['panel.html', 'panel.css', 'icons']) cpSync(`static/${f}`, `dist/${f}`, { recursive: true });
+
+// package.json holds the version, so `npm version minor` is all a release needs.
+const json = (f) => JSON.parse(readFileSync(f, 'utf8'));
+writeFileSync('dist/manifest.json', JSON.stringify({ ...json('static/manifest.json'), version: json('package.json').version }, null, 2));
+
+// Single-threaded builds: the panel sits in a frame on Chess.com, where threads are not available.
+// Each looks for the .wasm with its own base name.
+const sf = 'node_modules/stockfish/';
+for (const [from, to] of [['lite-single', 'lite'], ['single', 'full']]) {
+  for (const ext of ['js', 'wasm']) cpSync(`${sf}bin/stockfish-19-${from}.${ext}`, `dist/engine/stockfish-${to}.${ext}`);
 }
-const files = {
-  'cm-chessboard/assets/pieces/standard.svg': 'pieces.svg',
-  '@fontsource-variable/inter/files/inter-latin-wght-normal.woff2': 'inter.woff2',
-}
-for (const ext of ['js', 'wasm']) {
-  const name = 'stockfish-19-lite-single.' + ext
-  files['stockfish/bin/' + name] = name
-}
-for (const [file, name] of Object.entries(files)) await copyFile('node_modules/' + file, 'dist/' + name)
-let credits =
-  'Aftermove 1.1.0 — GPL-3.0-or-later\nIndependent software. Not affiliated with or endorsed by Chess.com.\n\n'
-credits +=
-  'Aftermove application source and build instructions: https://github.com/thelokidev/aftermove/tree/v1.1.0\n\n'
-credits +=
-  'Stockfish 19 Lite single-threaded from stockfish.js 19.0.2, GPLv3.\nEngine sources and build instructions: https://github.com/nmrugg/stockfish.js/tree/v19.0.2\n'
-credits += (await readFile('dist/pieces.svg', 'utf8')).split('<!--')[1].split('-->')[0]
-for (const name of [
-  'chess.js',
-  'lucide-react',
-  'react',
-  'react-dom',
-  'scheduler',
-  '@fontsource-variable/inter',
-  'stockfish',
-]) {
-  credits +=
-    '\n\n' +
-    name +
-    '\n' +
-    (await readFile(
-      'node_modules/' + name + '/' + (name === 'stockfish' ? 'Copying.txt' : 'LICENSE'),
-      'utf8',
-    ))
-}
-await writeFile('dist/credits.txt', credits)
-const content = {}
-const allowed = [
-  'review.html',
-  'style.css',
-  'wood.webp',
-  'walnut.css',
-  'launch.js',
-  'button.js',
-  'manifest.json',
-  'mark.svg',
-  'app.js',
-  'credits.txt',
-  '16.png',
-  '32.png',
-  '48.png',
-  '128.png',
-  ...Object.values(files),
-]
-for (const name of await readdir('dist')) {
-  if (!allowed.includes(name)) throw Error('Unexpected extension file: ' + name)
-  content[name] = new Uint8Array(await readFile('dist/' + name))
-}
-if (Object.keys(content).length !== allowed.length) throw Error('Incomplete package')
-await writeFile('Aftermove-1.1.0.zip', zipSync(content, { mtime: new Date(2026, 0, 1) }))
-console.log('Built', Object.keys(content).length, 'files.')
+cpSync(`${sf}Copying.txt`, 'dist/engine/COPYING.txt');
+cpSync('THIRD_PARTY.md', 'dist/THIRD_PARTY.md');
+cpSync('LICENSE', 'dist/LICENSE');
+cpSync('node_modules/chess.js/LICENSE', 'dist/chess-js-LICENSE.txt');
+
+const options = {
+  entryPoints: { background: 'src/background.ts', content: 'src/content/main.ts', bridge: 'src/content/bridge.ts', panel: 'src/panel/panel.ts' },
+  outdir: 'dist', bundle: true, format: 'iife', target: 'chrome116', charset: 'utf8', logLevel: 'info',
+};
+if (process.argv.includes('--watch')) await (await context(options)).watch();
+else await build(options);

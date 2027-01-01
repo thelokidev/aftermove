@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Aftermove</title>
+<link rel="stylesheet" href="panel.css">
+</head>
+<body class="docked">
+<aside id="games" aria-label="Your games"></aside>
+<div id="stage">
+  <div class="name" id="top"></div>
+  <div id="boardrow"><div id="gauge"></div><div id="board" role="img"></div></div>
+  <div class="name" id="bottom"></div>
+  <div id="under"></div>
+</div>
+<main id="panel">
+  <div id="notice" role="status" hidden></div>
+  <div id="content" hidden>
+    <header id="players"></header>
+    <div id="loader" role="status"></div>
+    <div id="tabs" role="tablist"></div>
+    <section id="view-position">
+      <div id="evalrow"></div>
+      <div id="lines"></div>
+      <div id="insight"></div>
+      <div id="graph"></div>
+      <div id="moves"></div>
+    </section>
+    <section id="view-report" hidden></section>
+    <section id="view-settings" hidden></section>
+    <footer id="footer"></footer>
+  </div>
+  <div id="nav" role="group" aria-label="Step through the game"></div>
+</main>
+<script src="panel.js"></script>
+</body>
+</html>

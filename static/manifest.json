@@ -1,27 +1,68 @@
 {
   "manifest_version": 3,
-  "name": "Aftermove — Chess Replay & Analysis",
-  "version": "1.1.0",
-  "description": "Review finished Chess.com games in a separate tab with offline Stockfish analysis, turning points and annotated PGN export.",
-  "minimum_chrome_version": "120",
-  "icons": { "16": "16.png", "32": "32.png", "48": "48.png", "128": "128.png" },
-  "action": { "default_title": "Open Aftermove" },
-  "background": { "service_worker": "launch.js" },
-  "host_permissions": ["https://api.chess.com/*"],
+  "name": "Aftermove",
+  "short_name": "Aftermove",
+  "description": "Stockfish analysis on Chess.com pages, for your finished games and live games you watch. Off while you play. Unofficial.",
+  "minimum_chrome_version": "116",
+  "icons": {
+    "16": "icons/16.png",
+    "48": "icons/48.png",
+    "128": "icons/128.png"
+  },
+  "action": {
+    "default_title": "Aftermove",
+    "default_icon": {
+      "16": "icons/16.png",
+      "48": "icons/48.png"
+    }
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "permissions": [
+    "storage"
+  ],
+  "host_permissions": [
+    "https://api.chess.com/*"
+  ],
   "content_scripts": [
     {
       "matches": [
-        "https://www.chess.com/game/*",
-        "https://www.chess.com/daily/game/*",
-        "https://www.chess.com/analysis/game/*",
-        "https://www.chess.com/play/online*"
+        "https://www.chess.com/*"
       ],
-      "js": ["button.js"],
+      "js": [
+        "bridge.js"
+      ],
       "run_at": "document_idle",
-      "all_frames": false
+      "world": "MAIN"
+    },
+    {
+      "matches": [
+        "https://www.chess.com/*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "run_at": "document_idle"
     }
   ],
   "content_security_policy": {
-    "extension_pages": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; object-src 'none'; base-uri 'none'; frame-src 'none'; connect-src 'self' https://api.chess.com; style-src 'self' 'unsafe-inline'; form-action 'none'"
-  }
+    "extension_pages": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self' https://api.chess.com"
+  },
+  "cross_origin_embedder_policy": {
+    "value": "require-corp"
+  },
+  "cross_origin_opener_policy": {
+    "value": "same-origin"
+  },
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "panel.html"
+      ],
+      "matches": [
+        "https://www.chess.com/*"
+      ]
+    }
+  ]
 }

@@ -1,0 +1,50 @@
+name: Publish to Chrome Web Store
+
+# Run it from the Actions tab. PUBLISHING.md has the one-time setup.
+on:
+  workflow_dispatch:
+    inputs:
+      submit:
+        description: Submit for review (off = upload as a draft only)
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency: chrome-web-store
+
+jobs:
+  build:
+    uses: ./.github/workflows/ci.yml
+
+  publish:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write # lets GitHub vouch for this run to Google, so no key is stored
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: extension
+          path: release
+      - id: google
+        uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+          token_format: access_token
+          access_token_scopes: https://www.googleapis.com/auth/chromewebstore
+          create_credentials_file: false
+      - run: node scripts/publish.mjs release/*.zip $FLAG
+        env:
+          FLAG: ${{ inputs.submit && ' ' || '--upload-only' }}
+          CWS_TOKEN: ${{ steps.google.outputs.access_token }}
+          CWS_PUBLISHER_ID: ${{ vars.CWS_PUBLISHER_ID }}
+          CWS_ITEM_ID: ${{ vars.CWS_ITEM_ID }}

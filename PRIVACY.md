@@ -1,27 +1,26 @@
-# Aftermove data handling
+# Aftermove privacy policy
 
-This privacy policy applies to Aftermove 1.1.0.
+This policy covers version 2.0. [Privacy information for version 1.1](https://github.com/thelokidev/aftermove/blob/v1.1.0/PRIVACY.md).
 
-Aftermove has one purpose, reviewing finished chess games. A content script checks supported Chess.com game pages for post-game controls and adds a button. It does not collect credentials, access the clipboard automatically, inspect the position or move list, or send analytics. Analysis runs only in a separate extension tab.
+Aftermove has no server. Its developer does not receive, sell or share any data about you.
 
-When you click Aftermove Review, the script passes the game ID and any available player and month hints from the game page to the review tab in a local URL fragment. The tab clears the fragment when the review opens. The game ID can be saved with its local history entry. The theme preference is stored separately.
+**What it uses, and why**
 
-## Local review
+- **Your Chess.com username.** Read from the Chess.com page you are signed in to, or typed by you, to list your games and to stay off while you are playing.
+- **Games.** Moves, clocks, results and player names from the page you have open and from Chess.com's public games API, to analyse them.
+- **The look of the page.** Colours, font, board and piece images, so that Aftermove matches your theme.
 
-PGN imports are processed locally. Game text may include usernames, dates, ratings, links, comments and clock times. The latest 12 imported PGNs, cursor positions, orientation, engine depth and scores are kept in this browser profile’s extension local storage. The extension does not sync these records. Anyone with access to that browser profile may be able to see them. The engine uses locally packaged files.
+**Where it goes**
 
-Use History to remove a game or clear all saved games. The built-in example contains fictional data. Downloaded PGNs are separate files that you control. They may include identifying headers. Review them before sharing.
+- Analysis runs on your computer.
+- To list your games, Aftermove asks Chess.com's public API (`api.chess.com`) for them, which includes the username in the request. Theme images and fonts are loaded from Chess.com. Nothing is sent to anyone else.
 
-## Optional public lookup
+**What is stored**
 
-Clicking Aftermove Review for an uncached game, retrying a lookup, or selecting Find games sends an HTTPS GET request for a player name and month to api.chess.com. The request includes normal network details such as IP address. The extension omits credentials and referrer. The browser may cache the response. Only selected games enter review history. The service is operated by Chess.com and subject to its own policies.
+- A username you typed, your Aftermove settings, and the side lines you tried in games (for the 200 most recent) are kept in Chrome's extension storage on your device. While you are playing, a note of which tab has your game is kept until the browser closes. Removing the extension deletes all of it.
 
-## Chrome access
+Aftermove's use of information follows the Chrome Web Store User Data Policy, including the Limited Use requirements.
 
-The archive host permission covers api.chess.com. The content script runs only on top-level www.chess.com game, daily game, game analysis and online play routes listed in the manifest. Chrome may describe this as permission to read and change data on www.chess.com. The script observes local page changes so the launcher can appear after a game ends, without network polling. The launcher uses Chrome’s tab API to open its own page. WebAssembly is enabled for the bundled Stockfish worker. The extension downloads no executable code.
+**Questions:** open an issue at https://github.com/thelokidev/aftermove/issues
 
-## Data use and contact
-
-Aftermove uses game information solely to provide the requested post-game review. Aftermove's handling of user data complies with the Chrome Web Store User Data Policy, including the Limited Use requirements. Aftermove does not sell user data or use it for advertising or creditworthiness decisions.
-
-Privacy questions and requests can be submitted through the [Aftermove GitHub repository](https://github.com/thelokidev/aftermove/issues). Avoid including private game comments or other personal information in public issues.
+Aftermove is unofficial and is not affiliated with or endorsed by Chess.com.

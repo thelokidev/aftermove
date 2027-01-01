@@ -1,18 +1,9 @@
 {
   "compilerOptions": {
-    "target": "ES2022",
-    "types": ["chrome"],
-    "module": "ESNext",
-    "moduleResolution": "Bundler",
-    "lib": ["ES2023", "DOM", "DOM.Iterable"],
-    "strict": true,
-    "noEmit": true,
-    "jsx": "react-jsx",
-    "allowImportingTsExtensions": true,
-    "skipLibCheck": true,
-    "noUnusedLocals": true,
-    "noUnusedParameters": true,
-    "resolveJsonModule": true
+    "target": "ES2022", "module": "ESNext", "moduleResolution": "bundler",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"], "strict": true, "noEmit": true,
+    "noUnusedLocals": true, "noFallthroughCasesInSwitch": true, "skipLibCheck": true,
+    "resolveJsonModule": true, "types": ["chrome", "node"]
   },
-  "include": ["src"]
+  "include": ["src", "tests"]
 }
